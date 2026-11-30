@@ -154,6 +154,7 @@ import IndonesiaStudentBillingPage from './systems/indonesia/StudentBillingPage'
 import LaborAgencyDashboardPage from './systems/laborAgency/DashboardPage';
 import LaborAgencyWorkersPage from './systems/laborAgency/WorkersPage';
 import LaborAgencyEmployersPage from './systems/laborAgency/EmployersPage';
+import LaborAgencyEmployerSummaryPage from './systems/laborAgency/EmployerSummaryPage';
 import LaborAgencyDocsChecklistPage from './systems/laborAgency/DocsChecklistPage';
 import LaborAgencyVisaProcessingPage from './systems/laborAgency/VisaProcessingPage';
 import LaborAgencyDeparturePage from './systems/laborAgency/DeparturePage';
@@ -370,6 +371,7 @@ const PAGES = {
     workerRoster: LaborAgencyWorkerRosterPage,
     workers: LaborAgencyWorkersPage,
     employers: LaborAgencyEmployersPage,
+    employerSummary: LaborAgencyEmployerSummaryPage,
     docsChecklist: LaborAgencyDocsChecklistPage,
     visaProcessing: LaborAgencyVisaProcessingPage,
     departure: LaborAgencyDeparturePage,

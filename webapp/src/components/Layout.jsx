@@ -59,7 +59,7 @@ export const IMPLEMENTED_MODULES = {
   // 印尼實習生系統：複製越南系統(vietnam)架構。
   indonesia: ['dashboard', 'unmatchedStudents', 'students', 'resumeLinks', 'matches', 'secondInterview', 'admitted', 'visaReminder', 'visaProcessing', 'internshipDocs', 'applicationProgress', 'expectedArrival', 'departureTransport', 'managerReport', 'benefits', 'companyNameTranslations', 'meetings', 'closedCases', 'schoolSetup', 'bonus', 'internalBonusRateSetup', 'scholarships', 'studentMasterSheet', 'users'],
   // 元凱移工事業部：獨立的越南外勞仲介引進系統，跟 yujian 分開。
-  laborAgency: ['dashboard', 'resumeLinks', 'workerRoster', 'workers', 'employers', 'docsChecklist', 'visaProcessing', 'departure', 'arrivalNotice', 'feeSetup', 'chargeRecords', 'paymentRecords', 'bonus', 'bonusRateSetup', 'users'],
+  laborAgency: ['dashboard', 'resumeLinks', 'workerRoster', 'workers', 'employers', 'employerSummary', 'docsChecklist', 'visaProcessing', 'departure', 'arrivalNotice', 'feeSetup', 'chargeRecords', 'paymentRecords', 'bonus', 'bonusRateSetup', 'users'],
 };
 
 // A permission module can cover several routes at once — each route under
@@ -147,7 +147,7 @@ const GROUP_SECTIONS = {
   ],
   laborAgency: [
     { label: '工人資料', items: ['resumeLinks', 'workerRoster'] },
-    { label: '行政專用', items: ['employers', 'workers', 'docsChecklist', 'visaProcessing', 'departure', 'arrivalNotice'] },
+    { label: '行政專用', items: ['employers', 'employerSummary', 'workers', 'docsChecklist', 'visaProcessing', 'departure', 'arrivalNotice'] },
     { label: '財務專用', items: ['feeSetup', 'chargeRecords', 'paymentRecords', 'bonus', 'bonusRateSetup'] },
     { label: '資料建檔', items: ['users'] },
   ],

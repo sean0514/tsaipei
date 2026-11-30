@@ -114,6 +114,7 @@ export const NAV_ICONS = {
     workerRoster: '🪪',
     workers: '👷',
     employers: '🏭',
+    employerSummary: '📊',
     docsChecklist: '📑',
     visaProcessing: '🛂',
     departure: '🛫',
