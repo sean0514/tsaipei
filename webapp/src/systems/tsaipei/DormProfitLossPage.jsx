@@ -4,7 +4,7 @@ import { useCollection } from '../../lib/useCollection';
 import {
   computeDormProfitLossForYear, sumDormProfitLossGroups, currentYear, DORM_EQUIPMENT_ITEM, DORM_PNL_BILLABLE_STATUSES,
   monthRange, dateOverlapDays, studentProjectClientPair,
-  ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD,
+  ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD, utilityResidentsOf,
 } from '../../lib/bonus';
 import { downloadXlsx, addTableSheet } from '../../lib/xlsxExport';
 
@@ -23,14 +23,6 @@ function detailEntriesFor(key, rawDorm, monthStr, ctx) {
   const range = monthRange(monthStr);
   const studentName = (id) => { const s = (students || []).find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知學生)'; };
   const residentsOf = () => (housingRecords || []).filter((h) => h.type === rawDorm.name && dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0);
-  // 水電瓦斯費收入明細分母要跟 lib/bonus.js 的 utilityResidentCount 用同一套
-  // 篩選(排除已離宿歸檔h.completed、沒有入住日的紀錄)，不能直接用上面
-  // residentsOf()——不然明細分母跟宿舍損益表實際算出來的人數不一致，明細
-  // 加總跟表格上的數字會對不起來。
-  const utilityResidentsOf = () => (housingRecords || []).filter((h) => {
-    if (h.type !== rawDorm.name || h.completed || !h.checkIn) return false;
-    return dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0;
-  });
   const utilFor = () => (dormitoryUtilities || []).find((x) => x.dormitoryId === rawDorm.id && x.month === monthStr);
 
   if (key === 'housingIncome' || key === 'dormManageFeeIncome') {
@@ -82,19 +74,21 @@ function detailEntriesFor(key, rawDorm, monthStr, ctx) {
   }
 
   if (key === 'utilityIncome') {
-    const residents = utilityResidentsOf();
+    const residents = utilityResidentsOf(rawDorm.name, range, housingRecords);
     if (residents.length === 0) return [];
     const u = utilFor();
-    const perHead = (amount) => Math.round((Number(amount) || 0) / residents.length);
-    const flatFee = rawDorm.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD;
-    const surcharge = !rawDorm.isVendorDorm && isNantouZhushanDorm(rawDorm.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0;
-    const waterShare = perHead(u?.waterFee);
-    const electricityShare = perHead(u?.electricityFee) + flatFee + surcharge;
-    const gasShare = perHead(u?.gasFee);
-    return residents.map((h) => ({
-      desc: `${studentName(h.studentId)}（水${waterShare}+電${electricityShare}+瓦斯${gasShare}，共${residents.length}人平分）`,
-      amount: waterShare + electricityShare + gasShare,
-    }));
+    const residentDaysTotal = residents.reduce((sum, e) => sum + e.days, 0);
+    const perDayShare = (amount, days) => Math.round(((Number(amount) || 0) * days) / residentDaysTotal);
+    const flatFeeTotal = rawDorm.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD + (isNantouZhushanDorm(rawDorm.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0);
+    return residents.map(({ h, days }) => {
+      const waterShare = perDayShare(u?.waterFee, days);
+      const electricityShare = perDayShare(u?.electricityFee, days) + (flatFeeTotal ? Math.round((flatFeeTotal / range.daysInMonth) * days) : 0);
+      const gasShare = perDayShare(u?.gasFee, days);
+      return {
+        desc: `${studentName(h.studentId)}（水${waterShare}+電${electricityShare}+瓦斯${gasShare}，依住${days}/${residentDaysTotal}天比例分攤）`,
+        amount: waterShare + electricityShare + gasShare,
+      };
+    });
   }
 
   if (key === 'rentCost') {
@@ -279,7 +273,7 @@ export default function DormProfitLossPage() {
       <div className="page-header">
         <div>
           <h2>宿舍損益</h2>
-          <div className="page-desc">收入＝住宿費收入(學生自付用住宿紀錄租金；廠商代付改用客戶費用建檔的宿舍費費率，即實際收到的錢)＋宿管費收入(廠商代付住戶依客戶費用建檔的宿管費費率)＋日常支出申請(宿舍設備收入)＋宿舍管理「填寫其他費用」自訂項目標類型=收入的金額＋水電瓦斯費收入(跟學生請款計算同一套公式，不論付款方式由當月所有住戶平分，電費另外每人每月固定加收200元，南投竹山再加500元，宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)＋電動車月租金收入(住宿紀錄勾選「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數比例計算，跟學生請款計算同一套算法)；成本＝租金(依租約當月生效天數比例計算)/房仲費/押金損失/瓦斯空桶押金損失(支付押金當下不計成本，退還時才計「押金-退還金額」的損失，算在退還日期那個月)/水費/電費/瓦斯費/其他費用(自訂項目標類型=支出的金額)＋日常支出申請(宿舍設備支出)；利潤＝收入－成本；分紅＝利潤×20%；依宿舍管理設定的宿管1分類；每間宿舍可以到「宿舍管理」的「項目選項」自行維護常用的收入/支出項目名稱</div>
+          <div className="page-desc">收入＝住宿費收入(學生自付用住宿紀錄租金；廠商代付改用客戶費用建檔的宿舍費費率，即實際收到的錢)＋宿管費收入(廠商代付住戶依客戶費用建檔的宿管費費率)＋日常支出申請(宿舍設備收入)＋宿舍管理「填寫其他費用」自訂項目標類型=收入的金額＋水電瓦斯費收入(跟學生請款計算同一套公式，不論付款方式由當月所有住戶依實際住宿天數比例分攤，不是單純依人頭平分，電費另外每人每月固定加收200元、南投竹山再加500元，這筆固定加收也依天數比例收取，宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)＋電動車月租金收入(住宿紀錄勾選「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數比例計算，跟學生請款計算同一套算法)；成本＝租金(依租約當月生效天數比例計算)/房仲費/押金損失/瓦斯空桶押金損失(支付押金當下不計成本，退還時才計「押金-退還金額」的損失，算在退還日期那個月)/水費/電費/瓦斯費/其他費用(自訂項目標類型=支出的金額)＋日常支出申請(宿舍設備支出)；利潤＝收入－成本；分紅＝利潤×20%；依宿舍管理設定的宿管1分類；每間宿舍可以到「宿舍管理」的「項目選項」自行維護常用的收入/支出項目名稱</div>
         </div>
         <div className="row-actions">
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>

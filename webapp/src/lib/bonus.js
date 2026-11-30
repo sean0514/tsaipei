@@ -33,6 +33,18 @@ export function isNantouZhushanDorm(dormName) {
   return (dormName || '').startsWith(NANTOU_ZHUSHAN_DORM_NAME);
 }
 
+// 水電瓦斯費分攤對象：這個月住過這間宿舍的所有住戶(排除已離宿歸檔
+// h.completed、沒填入住日的紀錄)，連同各自這個月實際住的天數——
+// StudentBillingPage.jsx(跟學生實際收費)、DormProfitLossPage.jsx(明細)、
+// 這裡(宿舍損益收入加總)三邊共用同一個定義，不會各自維護一份篩選條件
+// 卻不小心兜不起來。
+export function utilityResidentsOf(dormName, range, housingRecords) {
+  return (housingRecords || [])
+    .filter((h) => h.type === dormName && !h.completed && h.checkIn)
+    .map((h) => ({ h, days: dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) }))
+    .filter((e) => e.days > 0);
+}
+
 export function monthRange(monthStr) {
   const [y, m] = (monthStr || '').split('-').map(Number);
   if (!y || !m) return null;
@@ -524,9 +536,10 @@ function sumDormPnlEntries(entries) {
 // 住戶另外加計「客戶費用建檔」設定的宿管費費率，同樣 ÷ 當月天數 × 住在這
 // 間宿舍的天數) + 日常支出申請(項目=宿舍設備、綁定這間宿舍、類型=收入、
 // 已核准/已匯款) + 宿舍管理「填寫其他費用」自訂項目標類型=收入的金額
-// + 水電瓦斯費收入(這個月住過這間宿舍的所有人平分水電瓦斯費、電費另外
-// 每人每月固定加收200元(南投竹山再加500元)，不論付款方式，這是實際
-// 跟學生收到的錢，不是只算在成本面) + 電動車月租金收入(住宿紀錄勾選
+// + 水電瓦斯費收入(這個月住過這間宿舍的所有人依實際住宿天數比例分攤
+// 水電瓦斯費、電費另外每人每月固定加收200元(南投竹山再加500元，這筆
+// 固定加收也依天數比例收取)，不論付款方式，這是實際跟學生收到的錢，
+// 不是只算在成本面) + 電動車月租金收入(住宿紀錄勾選
 // 「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數
 // 比例計算，跟「學生請款計算」頁面的算法一致)；
 // 成本＝租金
@@ -626,21 +639,25 @@ export function computeDormProfitLossForYear(year, ctx) {
 
       // 水電瓦斯費收入：跟學生請款計算(StudentBillingPage.jsx billingFor)
       // 同一套公式——不論住宿紀錄的付款方式(學生自付/廠商代付)，水電瓦斯費
-      // 一律由這個月住過這間宿舍的所有人平分，電費另外每人每月固定加收
-      // ELECTRICITY_FLAT_FEE_PER_HEAD 元(南投竹山宿舍再加
-      // NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD 元)，這些都是實際
-      // 跟學生收到的錢，要算成宿舍損益的收入——不然水電瓦斯費成本面有算，
-      // 收入面卻完全沒認列，加收的部分更是整筆漏算。宿舍管理標「廠商宿舍」
-      // (d.isVendorDorm)的宿舍不加收這兩筆，水電瓦斯其他費用仍照常分攤。
-      const utilityResidentCount = (housingRecords || []).filter((h) => {
-        if (h.type !== d.name || h.completed || !h.checkIn) return false;
-        return dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0;
-      }).length;
-      const utilityPerHead = (amount) => (utilityResidentCount > 0 ? Math.round((Number(amount) || 0) / utilityResidentCount) : 0);
-      const utilityElectricityFlatFee = d.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD;
-      const utilityElectricitySurcharge = !d.isVendorDorm && isNantouZhushanDorm(d.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0;
-      const utilityIncome = utilityResidentCount > 0
-        ? utilityResidentCount * (utilityPerHead(u?.waterFee) + utilityPerHead(u?.electricityFee) + utilityElectricityFlatFee + utilityElectricitySurcharge + utilityPerHead(u?.gasFee))
+      // 改成依「這個月實際住的天數」比例分攤(總金額 × 自己天數 ÷ 全部住戶
+      // 天數總和)，不是單純依人頭平分，不然只住幾天的學生會跟住滿月的學生
+      // 收一樣的錢；電費另外每人每月固定加收 ELECTRICITY_FLAT_FEE_PER_HEAD
+      // 元(南投竹山宿舍再加 NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD
+      // 元)，這筆固定加收也一併改成依天數比例(住幾天收幾天的比例，不是
+      // 不論住幾天都收全額)。這些都是實際跟學生收到的錢，要算成宿舍損益的
+      // 收入——不然水電瓦斯費成本面有算，收入面卻完全沒認列，加收的部分
+      // 更是整筆漏算。宿舍管理標「廠商宿舍」(d.isVendorDorm)的宿舍不加收
+      // 這兩筆固定費用，水電瓦斯其他費用仍照常分攤。
+      // 因為每個住戶的分攤金額加總起來本來就等於總金額(除了四捨五入誤差)，
+      // 這裡不用像 StudentBillingPage.jsx 那樣逐一算出每個住戶的金額再加總，
+      // 直接用宿舍管理當月填寫的金額本身就是水電瓦斯費收入的加總。
+      const utilityResidents = utilityResidentsOf(d.name, range, housingRecords);
+      const utilityResidentDaysTotal = utilityResidents.reduce((sum, e) => sum + e.days, 0);
+      const utilityFlatFeePerDay = d.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD + (isNantouZhushanDorm(d.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0);
+      const utilityFlatFeeIncome = utilityFlatFeePerDay && range.daysInMonth > 0
+        ? Math.round((utilityFlatFeePerDay * utilityResidentDaysTotal) / range.daysInMonth) : 0;
+      const utilityIncome = utilityResidentDaysTotal > 0
+        ? (Number(u?.waterFee) || 0) + (Number(u?.electricityFee) || 0) + (Number(u?.gasFee) || 0) + utilityFlatFeeIncome
         : 0;
 
       monthly.push({
