@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
+import { exportEntityCSV, decodeCsvFile, parseImportRows } from '../../lib/csv';
 import {
   CURRENCIES, DEFAULT_CURRENCY, BONUS_ROLE_DEFS, reachedArrivalNotice, departedInMonth,
   workerEmployerIds, departureInfoOf, employerLabel,
@@ -18,6 +19,24 @@ const LABEL_OVERRIDES = {
   assignedAdminResume: '行政（負責履歷表）',
   assignedAdminForm: '行政（負責客戶）',
 };
+
+// 下載/上傳覆蓋：只匯出/匯入這一頁用到的欄位（姓名唯讀方便核對、6 個角色
+// 各自的負責人/金額/幣別），不是整份移工資料——匯入時只會更新 ID 對得上
+// 的這幾個欄位，不會動到名單以外的移工，也不會刪除任何移工，跟
+// EmployersPage.jsx 那種「完全覆蓋整個集合」的匯入方式不一樣，所以不能
+// 直接共用 lib/useCsvOverwrite.js，這裡另外寫一份比較安全的合併式匯入。
+const CSV_FIELDS = [
+  { key: 'id', label: 'ID' },
+  { key: 'name', label: '姓名' },
+  ...BONUS_ROLE_DEFS.flatMap(({ workerKey, rateKey, currencyKey, label }) => {
+    const roleLabel = LABEL_OVERRIDES[workerKey] || label;
+    return [
+      { key: workerKey, label: `${roleLabel}負責人` },
+      { key: rateKey, label: `${roleLabel}金額` },
+      { key: currencyKey, label: `${roleLabel}幣別` },
+    ];
+  }),
+];
 
 // 「內部獎金編輯」原本是一筆全公司統一的每案固定金額設定；改成名單
 // 式——自動帶入已經到「入境通知」階段的移工（reachedArrivalNotice，
@@ -135,6 +154,7 @@ export default function BonusRateSetupPage() {
   const { rows: workers, loading, update } = useCollection('laborAgency_workers');
   const { rows: employers } = useCollection('laborAgency_employers');
   const [q, setQ] = useState('');
+  const fileInputRef = useRef(null);
 
   function employerNamesOf(w) {
     const ids = workerEmployerIds(w);
@@ -150,6 +170,39 @@ export default function BonusRateSetupPage() {
     await update(workerId, { [key]: value });
   }
 
+  function handleExport() {
+    exportEntityCSV(filtered, CSV_FIELDS, '內部獎金編輯');
+  }
+
+  async function handleImport(file) {
+    if (!canEditPage) return;
+    let text;
+    try { text = await decodeCsvFile(file, CSV_FIELDS); } catch { alert('無法讀取檔案。'); return; }
+    const result = parseImportRows(text, CSV_FIELDS, ['id']);
+    if (result.error) { alert(result.error); return; }
+    const workerIds = new Set(workers.map((w) => w.id));
+    const validRows = result.imported.filter((r) => workerIds.has(r.id));
+    const skipped = (result.skipped || 0) + (result.imported.length - validRows.length);
+    if (!validRows.length) {
+      alert('沒有任何一列可以匯入，請確認 ID 欄位是否正確。請使用「下載」產生的檔案來編輯，不要自己重新排欄位。');
+      return;
+    }
+    const ok = window.confirm(
+      `即將以檔案內容更新 ${validRows.length} 位移工的內部獎金設定欄位（不會刪除或影響名單以外的移工資料）。\n\n此動作無法復原，確定要繼續嗎？`
+    );
+    if (!ok) return;
+    try {
+      for (const row of validRows) {
+        const { id, name: _name, ...rest } = row;
+        BONUS_ROLE_DEFS.forEach(({ rateKey }) => { rest[rateKey] = Number(rest[rateKey]) || 0; });
+        await update(id, rest);
+      }
+      alert(`匯入完成，已更新 ${validRows.length} 位移工的獎金設定${skipped ? `（另有 ${skipped} 筆因欄位或 ID 不符被略過）` : ''}。`);
+    } catch (err) {
+      alert(`匯入失敗：${err.message || err}`);
+    }
+  }
+
   return (
     <div className="content">
       <div className="page-header">
@@ -159,6 +212,23 @@ export default function BonusRateSetupPage() {
         </div>
         <div className="row-actions">
           <input placeholder={t('搜尋姓名', lang)} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} />
+          <button onClick={handleExport}>{t('下載', lang)}</button>
+          {canEditPage && (
+            <>
+              <button title={t('上傳後將更新檔案內 ID 對得上的移工獎金設定，不會刪除或影響名單以外的移工資料', lang)} onClick={() => fileInputRef.current?.click()}>{t('上傳覆蓋', lang)}</button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  if (file) handleImport(file);
+                  e.target.value = '';
+                }}
+              />
+            </>
+          )}
         </div>
       </div>
       {loading ? <p className="muted">{t('載入中…', lang)}</p> : (
