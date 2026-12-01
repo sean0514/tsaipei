@@ -56,7 +56,9 @@ function PhotoField({ label, value, onChange, lang }) {
       {label}
       {value && (
         <div style={{ margin: '4px 0', display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-          <img src={value} alt="" style={{ width: 80, height: 80, objectFit: 'cover', display: 'block' }} />
+          <a href={value} target="_blank" rel="noopener noreferrer" title={t('放大檢視／下載', lang)}>
+            <img src={value} alt="" style={{ width: 80, height: 80, objectFit: 'cover', display: 'block', cursor: 'pointer' }} />
+          </a>
           <button type="button" className="danger" onClick={handleRemove} disabled={busy}>{t('刪除', lang)}</button>
         </div>
       )}
@@ -105,7 +107,9 @@ function PhotoListField({ label, value, onChange, lang }) {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '4px 0' }}>
           {value.map((url, i) => (
             <div key={`${url}-${i}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-              <img src={url} alt="" style={{ width: 80, height: 80, objectFit: 'cover', display: 'block' }} />
+              <a href={url} target="_blank" rel="noopener noreferrer" title={t('放大檢視／下載', lang)}>
+                <img src={url} alt="" style={{ width: 80, height: 80, objectFit: 'cover', display: 'block', cursor: 'pointer' }} />
+              </a>
               <button type="button" className="danger" onClick={() => handleRemove(i)} disabled={busy}>{t('刪除', lang)}</button>
             </div>
           ))}
