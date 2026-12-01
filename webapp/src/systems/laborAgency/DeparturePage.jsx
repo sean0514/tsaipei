@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
+import { uploadAttachment, deleteAttachmentFile, viewFile, downloadFile, MAX_ATTACHMENT_SIZE } from '../../lib/fileAttachment';
 import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, withPairInfo, departureInfoOf } from './constants';
 
 const UNSET_AGENCY = '__unset_agency__';
@@ -133,7 +134,35 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
     transportFee: initial.transportFee || '',
     billingParty: initial.billingParty || '',
     includeInBilling: !!initial.includeInBilling,
+    visaPhotoUrl: initial.visaPhotoUrl || '',
+    visaPhotoName: initial.visaPhotoName || '',
+    visaPhotoPath: initial.visaPhotoPath || '',
   });
+  const [uploading, setUploading] = useState(false);
+
+  async function handleUploadVisaPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_SIZE) {
+      alert('檔案太大（上限 4MB），請精簡後再上傳。');
+      return;
+    }
+    setUploading(true);
+    try {
+      const { url, name, path } = await uploadAttachment(file, 'laborAgency_attachments/visaPhoto');
+      setForm((f) => ({ ...f, visaPhotoUrl: url, visaPhotoName: name, visaPhotoPath: path }));
+    } catch (err) {
+      alert(`上傳失敗：${err?.message || '請稍後再試'}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleRemoveVisaPhoto() {
+    deleteAttachmentFile(form.visaPhotoPath);
+    setForm((f) => ({ ...f, visaPhotoUrl: '', visaPhotoName: '', visaPhotoPath: '' }));
+  }
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -156,6 +185,20 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
             <label>
               {t('是否列入客戶請款', lang)}
               <input type="checkbox" checked={form.includeInBilling} onChange={(e) => setForm({ ...form, includeInBilling: e.target.checked })} style={{ width: 'auto' }} />
+            </label>
+            <label>
+              {t('簽證照片', lang)}
+              {form.visaPhotoName ? (
+                <div className="row-actions">
+                  <span style={{ fontSize: 12 }}>{form.visaPhotoName}</span>
+                  <button type="button" onClick={() => viewFile(form.visaPhotoUrl)}>{t('顯示', lang)}</button>
+                  <button type="button" onClick={() => downloadFile(form.visaPhotoUrl, form.visaPhotoName)}>{t('下載', lang)}</button>
+                  <button type="button" className="danger" onClick={handleRemoveVisaPhoto} disabled={uploading}>{t('移除', lang)}</button>
+                </div>
+              ) : (
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={uploading} onChange={handleUploadVisaPhoto} />
+              )}
+              {uploading && <span className="muted" style={{ fontSize: 12 }}>{t('上傳中…', lang)}</span>}
             </label>
           </div>
           <div className="row-actions">
