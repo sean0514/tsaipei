@@ -146,6 +146,8 @@ export default function LaborAgencyResumeApplyPage() {
   const [tattooPhotoError, setTattooPhotoError] = useState('');
   const [lineQrPhotoFile, setLineQrPhotoFile] = useState(null);
   const [lineQrPhotoError, setLineQrPhotoError] = useState('');
+  const [passportPhotoFile, setPassportPhotoFile] = useState(null);
+  const [passportPhotoError, setPassportPhotoError] = useState('');
   const [residencePermitPhotoFile, setResidencePermitPhotoFile] = useState(null);
   const [residencePermitPhotoError, setResidencePermitPhotoError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -208,6 +210,18 @@ export default function LaborAgencyResumeApplyPage() {
     setLineQrPhotoFile(file);
   }
 
+  function handlePassportPhotoChange(e) {
+    const file = e.target.files?.[0] || null;
+    setPassportPhotoError('');
+    if (file && file.size > MAX_PHOTO_SIZE) {
+      setPassportPhotoError(L('photoTooBig'));
+      setPassportPhotoFile(null);
+      e.target.value = '';
+      return;
+    }
+    setPassportPhotoFile(file);
+  }
+
   function handleResidencePermitPhotoChange(e) {
     const file = e.target.files?.[0] || null;
     setResidencePermitPhotoError('');
@@ -246,6 +260,7 @@ export default function LaborAgencyResumeApplyPage() {
       const photoUrl = await uploadPhoto(photoFile, 'headshot');
       const tattooPhotoUrls = await uploadPhotos(tattooPhotoFiles.filter(Boolean), 'tattoo');
       const lineQrPhotoUrl = await uploadPhoto(lineQrPhotoFile, 'lineQr');
+      const passportPhotoUrl = await uploadPhoto(passportPhotoFile, 'passport');
       const residencePermitPhotoUrl = await uploadPhoto(residencePermitPhotoFile, 'residencePermit');
       // 履歷填寫的完整資料——移工名冊(laborAgency_workers)跟履歷表連結的
       // 履歷清單(laborAgency_resumeSubmissions)都要存這整份，名冊才能顯示
@@ -270,6 +285,7 @@ export default function LaborAgencyResumeApplyPage() {
         hasTattoo: form.hasTattoo || '',
         tattooPhotoUrls: JSON.stringify(tattooPhotoUrls),
         lineQrPhotoUrl,
+        passportPhotoUrl,
         residencePermitPhotoUrl,
         maritalStatus: form.maritalStatus || '',
         familyContactPhone: form.familyContactPhone || '',
@@ -450,6 +466,11 @@ export default function LaborAgencyResumeApplyPage() {
             {L('photo')}
             <input type="file" accept="image/*" onChange={handlePhotoChange} />
             {photoError && <div className="error-text">{photoError}</div>}
+          </label>
+          <label>
+            {t('護照', lang)}
+            <input type="file" accept="image/*" onChange={handlePassportPhotoChange} />
+            {passportPhotoError && <div className="error-text">{passportPhotoError}</div>}
           </label>
           <label>
             {t('居留證', lang)}
