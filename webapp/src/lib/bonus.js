@@ -386,7 +386,12 @@ export function buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx) {
   const { dormitories, housingRecords, dormitoryUtilities } = ctx;
   const range = monthRange(monthStr);
   if (!range) return {};
-  const totals = {};
+  // 先加總每個客戶分攤到的「未四捨五入」金額，最後才四捨五入一次——不能
+  // 像之前那樣先算出每人應攤的四捨五入金額(perHead)、再把這個已經四捨
+  // 五入過的數字逐一加到同一個客戶身上：同一個客戶在同一間宿舍如果有
+  // 好幾個學生，先四捨五入再加總會跟「先加總、最後才四捨五入一次」算出
+  // 不一樣(通常更少)的金額。
+  const rawTotals = {};
   (dormitories || []).forEach((d) => {
     const u = (dormitoryUtilities || []).find((x) => x.dormitoryId === d.id && x.month === monthStr);
     if (!u) return;
@@ -397,14 +402,16 @@ export function buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx) {
     const residents = (housingRecords || []).filter((h) =>
       h.type === d.name && h.payer === '廠商代付' && dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0);
     if (!residents.length) return;
-    const perHead = Math.round(vendorPaidTotal / residents.length);
+    const rawPerHead = vendorPaidTotal / residents.length;
     residents.forEach((h) => {
       const pair = studentProjectClientPair(h.studentId, ctx);
       if (!pair) return;
       const key = `${pair.projectCode}||${pair.client}`;
-      totals[key] = (totals[key] || 0) + perHead;
+      rawTotals[key] = (rawTotals[key] || 0) + rawPerHead;
     });
   });
+  const totals = {};
+  Object.keys(rawTotals).forEach((key) => { totals[key] = Math.round(rawTotals[key]); });
   return totals;
 }
 
