@@ -301,9 +301,14 @@ const DORM_FEE_KEYS = ['monthlyDormFee', 'monthlyDormManageFee'];
 
 // 宿舍費(monthlyDormFee)改成代收代付性質(鈞羽收到客戶這筆錢後原封不動付給
 // 宿舍，不是公司服務收入，不計稅)，不再併入服務費/宿管費那些未稅項目算
-// 稅——只有客戶名稱包含「鼎泰豐」維持舊制，宿舍費仍照原本方式計稅。
-export function isDormFeePassThroughClient(client) {
-  return !(client || '').includes('鼎泰豐');
+// 稅——只有客戶名稱包含「鼎泰豐」維持舊制，宿舍費仍照原本方式計稅；客戶
+// 名稱包含「寒舍」的話，宿舍費不走代收代付、也不留在「宿舍費(未稅)」，
+// 改併入「宿舍其他費用(廠商代付未稅)」這個科目(一樣要計稅，只是跟宿舍
+// 管理「填寫其他費用」廠商代付的雜支算在同一欄顯示/請款)。
+export function dormFeeCategoryForClient(client) {
+  if ((client || '').includes('鼎泰豐')) return 'taxed';
+  if ((client || '').includes('寒舍')) return 'otherFee';
+  return 'passThrough';
 }
 
 // 日常支出申請選了「須請款(實習單位)」且已核准/已匯款的紀錄，不分「支出」
@@ -482,22 +487,31 @@ export function computeClientBillingForMonth(monthStr, ctx) {
     // 宿舍其他費用(廠商代付)：跟宿舍費/宿管費一樣未稅、要計稅，不受
     // billDorm='否' 影響(那個設定只管「不跟這個客戶收宿舍費/宿管費月費
     // 率」，不影響實際發生的廠商代付雜支代墊)。
-    const dormOtherFeeCharge = vendorOtherFeeCharges[key] || 0;
-    amounts.dormOtherFeeCharge = dormOtherFeeCharge;
+    let dormOtherFeeCharge = vendorOtherFeeCharges[key] || 0;
     // 代收代付(廠商代付的水電瓦斯費)：純粹代墊，沒有公司服務在裡面，
     // 比照代墊費用(供應商)不計稅，直接算進合計總額。
     const dormUtilityPassThrough = vendorUtilityCharges[key] || 0;
     amounts.dormUtilityPassThrough = dormUtilityPassThrough;
-    // 代收宿舍費：宿舍費(monthlyDormFee)改成代收代付性質，鈞羽原封不動轉付
-    // 給宿舍，不計稅，不算進服務費/宿管費那些未稅項目；鼎泰豐維持舊制，
-    // 宿舍費仍留在 amounts.monthlyDormFee 裡照原本方式計稅。
-    const collectedDormFee = isDormFeePassThroughClient(g.client) ? amounts.monthlyDormFee : 0;
-    if (collectedDormFee) amounts.monthlyDormFee = 0;
+    // 宿舍費(monthlyDormFee)依客戶分三種處理：預設代收代付(鈞羽原封不動
+    // 轉付給宿舍、不計稅)；鼎泰豐維持舊制(留在 amounts.monthlyDormFee 照
+    // 原本方式計稅)；寒舍改併入「宿舍其他費用(廠商代付未稅)」(一樣計稅，
+    // 只是不要單獨列「宿舍費(未稅)」這一項)。
+    const dormFeeCategory = dormFeeCategoryForClient(g.client);
+    let collectedDormFee = 0;
+    if (dormFeeCategory === 'passThrough') {
+      collectedDormFee = amounts.monthlyDormFee;
+      amounts.monthlyDormFee = 0;
+    } else if (dormFeeCategory === 'otherFee') {
+      dormOtherFeeCharge += amounts.monthlyDormFee;
+      amounts.monthlyDormFee = 0;
+    }
+    amounts.dormOtherFeeCharge = dormOtherFeeCharge;
     amounts.collectedDormFee = collectedDormFee;
     // 文件費/機票費/體檢費/服務費/宿舍費(鼎泰豐)/宿管費/宿舍其他費用(廠商
-    // 代付)都是未稅金額，稅金算這些加上「代墊費用(鈞羽未稅)」的 5%；
-    // 「代墊費用(供應商)」「代收代付」「代收宿舍費」不計稅。合計＝以上
-    // 未稅項目加總 + 稅金 + 代墊費用(供應商) + 代收代付 + 代收宿舍費。
+    // 代付，含寒舍的宿舍費)都是未稅金額，稅金算這些加上「代墊費用(鈞羽
+    // 未稅)」的 5%；「代墊費用(供應商)」「代收代付」「代收宿舍費」不計稅。
+    // 合計＝以上未稅項目加總 + 稅金 + 代墊費用(供應商) + 代收代付 + 代收
+    // 宿舍費。
     const taxableAmount = amounts.monthlyProcessingFee + amounts.monthlyAirfareFee + amounts.monthlyMedicalCheckFee
       + amounts.monthlyServiceFee + amounts.monthlyDormFee + amounts.monthlyDormManageFee + dormOtherFeeCharge + dailyExpenseJunyu;
     const tax = Math.round(taxableAmount * 0.05);

@@ -3,7 +3,7 @@
 
 import {
   resolveFixedChargeMonth, studentAdmitDate, buildDailyExpenseChargeTotals, studentForeignPaidDormDaysForMonth,
-  buildMonthlyProjectClientVendorOtherFeeTotals, buildMonthlyProjectClientVendorUtilityTotals, isDormFeePassThroughClient,
+  buildMonthlyProjectClientVendorOtherFeeTotals, buildMonthlyProjectClientVendorUtilityTotals, dormFeeCategoryForClient,
 } from './bonus';
 
 export const COMPANY_INFO = {
@@ -86,6 +86,11 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
   const studentRows = [];
   let no = 1;
   let earliestDate = null;
+  // 寒舍的宿舍費(monthlyDormFee)不留在學生自己的列裡，改併入「宿舍其他
+  // 費用(廠商代付)」整間宿舍一筆的加總——跟 vendorOtherFeeCharges 來源不同
+  // 筆錢，但最後顯示/計稅都在同一欄，所以這裡先各自學生累加起來，最後
+  // 跟 vendorOtherFeeCharges 的金額加在一起。
+  let dormFeeToOtherFeeTotal = 0;
   students.forEach((s) => {
     const p = studentPositionFor(s.id, ctx);
     if (!p || (p.projectCode || '') !== (projectCode || '') || p.company !== client) return;
@@ -131,12 +136,15 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
     const medicalCheckFee = feeSetup?.monthlyMedicalCheckFee ? Math.round((Number(feeSetup.monthlyMedicalCheckFee) / range.daysInMonth) * days) : 0;
     const dormManageFee = feeSetup?.monthlyDormManageFee ? Math.round((Number(feeSetup.monthlyDormManageFee) / range.daysInMonth) * dormDays) : 0;
     const rawDormFee = feeSetup?.monthlyDormFee ? Math.round((Number(feeSetup.monthlyDormFee) / range.daysInMonth) * dormDays) : 0;
-    // 宿舍費改成代收代付性質，鈞羽原封不動轉付給宿舍、不計稅、不算進這個
-    // 學生的「請款金額」小計，另外獨立一欄「代收宿舍費」；鼎泰豐維持舊制，
-    // 宿舍費仍計稅、算進請款金額，跟 computeClientBillingForMonth 一致。
-    const dormFeePassThrough = isDormFeePassThroughClient(client);
-    const dormFee = dormFeePassThrough ? 0 : rawDormFee;
-    const collectedDormFee = dormFeePassThrough ? rawDormFee : 0;
+    // 宿舍費依客戶分三種處理，跟 computeClientBillingForMonth 一致：預設
+    // 代收代付性質(鈞羽原封不動轉付給宿舍、不計稅、不算進這個學生的「請款
+    // 金額」小計，另外獨立一欄「代收宿舍費」)；鼎泰豐維持舊制(宿舍費仍
+    // 計稅、算進請款金額)；寒舍改併入「宿舍其他費用(廠商代付)」整間宿舍
+    // 一筆的加總，不留在這個學生自己的列裡。
+    const dormFeeCategory = dormFeeCategoryForClient(client);
+    const dormFee = dormFeeCategory === 'taxed' ? rawDormFee : 0;
+    const collectedDormFee = dormFeeCategory === 'passThrough' ? rawDormFee : 0;
+    if (dormFeeCategory === 'otherFee') dormFeeToOtherFeeTotal += rawDormFee;
     const processingFee = isFixed ? fixedCharge : (feeSetup?.monthlyProcessingFee ? Math.round((Number(feeSetup.monthlyProcessingFee) / range.daysInMonth) * days) : 0);
 
     studentRows.push({
@@ -166,7 +174,7 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
   // (不分攤到哪個學生身上)，列進明細表，稅金一起算 5%，邏輯跟
   // computeClientBillingForMonth 一致。
   const vendorOtherFeeCharges = buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx);
-  const dormOtherFeeAmount = vendorOtherFeeCharges[`${projectCode || ''}||${client}`] || 0;
+  const dormOtherFeeAmount = (vendorOtherFeeCharges[`${projectCode || ''}||${client}`] || 0) + dormFeeToOtherFeeTotal;
   const dormOtherFeeRows = dormOtherFeeAmount ? [{
     no: no++, name: '宿舍其他費用(廠商代付)', passport: '',
     startDate: '', endDate: '', days: '', serviceFee: 0, dormManageFee: 0, dormFee: 0, processingFee: 0,
@@ -206,11 +214,11 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
     collectedDormFee: studentRows.reduce((sum, r) => sum + (r.collectedDormFee || 0), 0),
   };
 
-  // 文件費/服務費/宿管費/宿舍費(鼎泰豐)/宿舍其他費用(廠商代付)、開鈞羽
-  // 發票的代墊費用都是未稅金額，稅金算這些的 5%；代墊費用(供應商發票/
-  // 無須發票)、代收代付(水電瓦斯)、代收宿舍費不計稅。學生列的 total 不含
-  // 代收宿舍費(宿舍費已經代收代付化的學生 dormFee=0)，所以小計(subtotal)
-  // 要另外把 collectedDormFee 加回來，請款總額＝小計＋稅金。
+  // 文件費/服務費/宿管費/宿舍費(鼎泰豐)/宿舍其他費用(廠商代付，含寒舍的
+  // 宿舍費)、開鈞羽發票的代墊費用都是未稅金額，稅金算這些的 5%；代墊費用
+  // (供應商發票/無須發票)、代收代付(水電瓦斯)、代收宿舍費不計稅。學生列的
+  // total 不含代收宿舍費(宿舍費已經代收代付化的學生 dormFee=0)，所以小計
+  // (subtotal)要另外把 collectedDormFee 加回來，請款總額＝小計＋稅金。
   const rows = [...studentRows, ...expenseRows, ...dormOtherFeeRows, ...dormUtilityRows];
   const subtotal = rows.reduce((sum, r) => sum + r.total, 0) + categoryTotals.collectedDormFee;
   const taxableSubtotal = categoryTotals.processingFee + categoryTotals.airfareFee + categoryTotals.medicalCheckFee
