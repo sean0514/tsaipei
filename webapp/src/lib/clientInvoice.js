@@ -109,7 +109,16 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
       if (resolveFixedChargeMonth(feeSetup.firstChargeDate, chargeCtx) === monthStr) fixedCharge += Number(feeSetup.firstChargeAmount) || 0;
       if (resolveFixedChargeMonth(feeSetup.secondChargeDate, chargeCtx) === monthStr) fixedCharge += Number(feeSetup.secondChargeAmount) || 0;
     }
-    if (days <= 0 && !fixedCharge) return;
+    // 宿舍費/宿管費只能跟學生實際住「廠商代付」宿舍的天數掛鉤，不是在台
+    // 天數——學生自己付宿舍費的期間，公司沒有實際付出宿舍成本，不應該再
+    // 跟客戶收這筆錢，跟 computeClientBillingForMonth 一致。這裡要在判斷
+    // 要不要把這個學生留在明細裡之前就先算出來：學生在台天數是0(例如
+    // 在台簽證追蹤那邊剛好缺這個月的紀錄)、但這個月仍實際住在「廠商代付」
+    // 宿舍的話，宿舍費/宿管費還是要照收，不能因為在台天數是0就連這個
+    // 學生整列都跳過，不然這個月的宿舍費/宿管費收入會比
+    // computeClientBillingForMonth(畫面上即時試算)算出來的少一大截。
+    const dormDays = studentForeignPaidDormDaysForMonth(s.id, monthStr, housingRecords);
+    if (days <= 0 && !fixedCharge && dormDays <= 0) return;
     const stint = days > 0
       ? studentStintDates(inTaiwanVisaRecords, s.id, range)
       : { start: v?.internshipStartDate1 || v?.firstEntryDate || '', end: v?.firstExitDate || '' };
@@ -117,11 +126,6 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
     // 同一個統編底下如果有好幾個場域(例如同一間公司不同廠區)，合併帳單
     // 才能分辨每個學生是在哪個場域；沒有場域資料就留空。
     const venue = studentMatchFor(s.id, ctx)?.venue || '';
-
-    // 宿舍費/宿管費只能跟學生實際住「廠商代付」宿舍的天數掛鉤，不是在台
-    // 天數——學生自己付宿舍費的期間，公司沒有實際付出宿舍成本，不應該再
-    // 跟客戶收這筆錢，跟 computeClientBillingForMonth 一致。
-    const dormDays = studentForeignPaidDormDaysForMonth(s.id, monthStr, housingRecords);
     const serviceFee = feeSetup?.monthlyServiceFee ? Math.round((Number(feeSetup.monthlyServiceFee) / range.daysInMonth) * days) : 0;
     const airfareFee = feeSetup?.monthlyAirfareFee ? Math.round((Number(feeSetup.monthlyAirfareFee) / range.daysInMonth) * days) : 0;
     const medicalCheckFee = feeSetup?.monthlyMedicalCheckFee ? Math.round((Number(feeSetup.monthlyMedicalCheckFee) / range.daysInMonth) * days) : 0;
