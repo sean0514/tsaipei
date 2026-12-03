@@ -11,28 +11,38 @@ const UNMATCHED_EMPLOYER = '__unmatched__';
 
 // <input type="datetime-local"> 的時間選擇器會依瀏覽器語系顯示 12 小時制
 // (例如越南文介面顯示「SA/CH」上午/下午)，容易選錯上午下午導致存進去的
-// 時間跟原本想輸入的差了 12 小時——改成日期＋時間兩個欄位分開輸入，時間
-// 欄位用純文字輸入 24 小時制 (HH:mm)，不經過瀏覽器的語系時間選擇器，避免
-// 這個問題。儲存格式不變，仍是 datetime-local 原本的 "YYYY-MM-DDTHH:mm"。
+// 時間跟原本想輸入的差了 12 小時——改成日期欄位＋時/分兩個下拉選單，
+// 固定 00-23 時、00-59 分，不經過瀏覽器的語系時間選擇器，避免這個問題。
+// 儲存格式不變，仍是 datetime-local 原本的 "YYYY-MM-DDTHH:mm"。
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
 function DateTime24Input({ value, onChange }) {
   const [datePart, timePart] = (value || '').split('T');
+  const [hour, minute] = (timePart || '').split(':');
+
+  function handleDateChange(newDate) {
+    onChange(newDate ? `${newDate}T${hour || '00'}:${minute || '00'}` : '');
+  }
+  function handleHourChange(newHour) {
+    if (datePart) onChange(`${datePart}T${newHour}:${minute || '00'}`);
+  }
+  function handleMinuteChange(newMinute) {
+    if (datePart) onChange(`${datePart}T${hour || '00'}:${newMinute}`);
+  }
+
   return (
-    <span style={{ display: 'inline-flex', gap: 4 }}>
-      <input
-        type="date"
-        value={datePart || ''}
-        onChange={(e) => onChange(e.target.value ? `${e.target.value}T${timePart || ''}` : '')}
-      />
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="HH:mm"
-        pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-        title="24 小時制，例如 14:30"
-        value={timePart || ''}
-        onChange={(e) => onChange(datePart ? `${datePart}T${e.target.value}` : '')}
-        style={{ width: 72 }}
-      />
+    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+      <input type="date" value={datePart || ''} onChange={(e) => handleDateChange(e.target.value)} />
+      <select value={hour || ''} onChange={(e) => handleHourChange(e.target.value)} disabled={!datePart}>
+        <option value="" disabled>時</option>
+        {HOUR_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+      </select>
+      :
+      <select value={minute || ''} onChange={(e) => handleMinuteChange(e.target.value)} disabled={!datePart}>
+        <option value="" disabled>分</option>
+        {MINUTE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
+      </select>
     </span>
   );
 }
