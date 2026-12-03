@@ -48,6 +48,15 @@ service firebase.storage {
       allow read: if true;
       allow write: if request.resource.size <= 3 * 1024 * 1024;
     }
+    // 元凱移工事業部內部頁面的附件上傳（目前是 DeparturePage.jsx「出境
+    // 安排」的簽證照片，lib/fileAttachment.js 的 uploadAttachment），
+    // 單檔上限 4MB（跟前端 MAX_ATTACHMENT_SIZE 一致），只有登入的人員
+    // 才能讀取/上傳——漏掉這條規則，之前上傳一律被 Storage 擋下來
+    // （storage/unauthorized），跟 yujian_attachments 同一套做法。
+    match /laborAgency_attachments/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.resource.size <= 4 * 1024 * 1024;
+    }
     // 境外實習生管理系統「電動車管理」上傳的車輛照片，單檔上限 4MB
     // （跟前端 MAX_ATTACHMENT_SIZE 一致）；只有登入的人員才能讀取/上傳。
     match /tsaipei_electricVehiclePhotos/{allPaths=**} {
