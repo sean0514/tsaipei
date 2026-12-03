@@ -9,6 +9,34 @@ import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, withPairIn
 const UNSET_AGENCY = '__unset_agency__';
 const UNMATCHED_EMPLOYER = '__unmatched__';
 
+// <input type="datetime-local"> 的時間選擇器會依瀏覽器語系顯示 12 小時制
+// (例如越南文介面顯示「SA/CH」上午/下午)，容易選錯上午下午導致存進去的
+// 時間跟原本想輸入的差了 12 小時——改成日期＋時間兩個欄位分開輸入，時間
+// 欄位用純文字輸入 24 小時制 (HH:mm)，不經過瀏覽器的語系時間選擇器，避免
+// 這個問題。儲存格式不變，仍是 datetime-local 原本的 "YYYY-MM-DDTHH:mm"。
+function DateTime24Input({ value, onChange }) {
+  const [datePart, timePart] = (value || '').split('T');
+  return (
+    <span style={{ display: 'inline-flex', gap: 4 }}>
+      <input
+        type="date"
+        value={datePart || ''}
+        onChange={(e) => onChange(e.target.value ? `${e.target.value}T${timePart || ''}` : '')}
+      />
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="HH:mm"
+        pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+        title="24 小時制，例如 14:30"
+        value={timePart || ''}
+        onChange={(e) => onChange(datePart ? `${datePart}T${e.target.value}` : '')}
+        style={{ width: 72 }}
+      />
+    </span>
+  );
+}
+
 // 名單來源：某一筆配對在辦理簽證標記「完成」(visaCompletedMap) 的，
 // 自動出現在這裡安排出境行程；填好航班資訊後按「已完成」
 // (departureCompletedMap)，那一筆會從這份名單消失，接著自動出現在
@@ -178,8 +206,8 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
             <label>{t('航空公司', lang)}<input value={form.flightAirline} onChange={(e) => setForm({ ...form, flightAirline: e.target.value })} /></label>
             <label>{t('航班編號', lang)}<input value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} /></label>
             <label>{t('出入境航廈', lang)}<input value={form.flightTerminal} onChange={(e) => setForm({ ...form, flightTerminal: e.target.value })} /></label>
-            <label>{t('班機時間', lang)}<input type="datetime-local" value={form.flightTime} onChange={(e) => setForm({ ...form, flightTime: e.target.value })} /></label>
-            <label>{t('抵達時間', lang)}<input type="datetime-local" value={form.arrivalTime} onChange={(e) => setForm({ ...form, arrivalTime: e.target.value })} /></label>
+            <label>{t('班機時間', lang)}<DateTime24Input value={form.flightTime} onChange={(v) => setForm({ ...form, flightTime: v })} /></label>
+            <label>{t('抵達時間', lang)}<DateTime24Input value={form.arrivalTime} onChange={(v) => setForm({ ...form, arrivalTime: v })} /></label>
             <label>{t('車資費用', lang)}<input type="number" value={form.transportFee} onChange={(e) => setForm({ ...form, transportFee: e.target.value })} /></label>
             <label>{t('請款對象', lang)}<input value={form.billingParty} onChange={(e) => setForm({ ...form, billingParty: e.target.value })} /></label>
             <label>
