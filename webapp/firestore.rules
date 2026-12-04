@@ -1326,6 +1326,7 @@ service cloud.firestore {
         'hometown', 'hometownZh', 'birthDate', 'height', 'weight', 'eyesight', 'religion', 'religionZh',
         'ethnicity', 'ethnicityZh', 'dominantHand',
         'majorSurgery', 'hasTattoo', 'tattooPhotoUrl', 'tattooPhotoUrls', 'lineQrPhotoUrl', 'residencePermitPhotoUrl',
+        'passportPhotoUrl',
         'maritalStatus', 'familyContactPhone',
         'fatherName', 'fatherAlive', 'fatherAge', 'fatherOccupation', 'fatherOccupationZh',
         'motherName', 'motherAlive', 'motherAge', 'motherOccupation', 'motherOccupationZh',
@@ -1405,7 +1406,7 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly([
         'vietnameseName', 'chineseName', 'gender', 'phone', 'hometown', 'hometownZh', 'birthDate', 'height', 'weight', 'eyesight',
         'religion', 'religionZh', 'ethnicity', 'ethnicityZh', 'dominantHand', 'majorSurgery', 'hasTattoo',
-        'tattooPhotoUrl', 'tattooPhotoUrls', 'lineQrPhotoUrl', 'residencePermitPhotoUrl',
+        'tattooPhotoUrl', 'tattooPhotoUrls', 'lineQrPhotoUrl', 'residencePermitPhotoUrl', 'passportPhotoUrl',
         'maritalStatus', 'familyContactPhone', 'photoUrl',
         'fatherName', 'fatherAlive', 'fatherAge', 'fatherOccupation', 'fatherOccupationZh',
         'motherName', 'motherAlive', 'motherAge', 'motherOccupation', 'motherOccupationZh',
