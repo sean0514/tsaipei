@@ -3,10 +3,49 @@ import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
+import { uploadAttachment, deleteAttachmentFile, viewFile, downloadFile, MAX_ATTACHMENT_SIZE } from '../../lib/fileAttachment';
 import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, withPairInfo, departureInfoOf } from './constants';
 
 const UNSET_AGENCY = '__unset_agency__';
 const UNMATCHED_EMPLOYER = '__unmatched__';
+
+// <input type="datetime-local"> 的時間選擇器會依瀏覽器語系顯示 12 小時制
+// (例如越南文介面顯示「SA/CH」上午/下午)，容易選錯上午下午導致存進去的
+// 時間跟原本想輸入的差了 12 小時——改成日期欄位＋時/分兩個下拉選單，
+// 固定 00-23 時、00-59 分，不經過瀏覽器的語系時間選擇器，避免這個問題。
+// 儲存格式不變，仍是 datetime-local 原本的 "YYYY-MM-DDTHH:mm"。
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+function DateTime24Input({ value, onChange }) {
+  const [datePart, timePart] = (value || '').split('T');
+  const [hour, minute] = (timePart || '').split(':');
+
+  function handleDateChange(newDate) {
+    onChange(newDate ? `${newDate}T${hour || '00'}:${minute || '00'}` : '');
+  }
+  function handleHourChange(newHour) {
+    if (datePart) onChange(`${datePart}T${newHour}:${minute || '00'}`);
+  }
+  function handleMinuteChange(newMinute) {
+    if (datePart) onChange(`${datePart}T${hour || '00'}:${newMinute}`);
+  }
+
+  return (
+    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+      <input type="date" value={datePart || ''} onChange={(e) => handleDateChange(e.target.value)} />
+      <select value={hour || ''} onChange={(e) => handleHourChange(e.target.value)} disabled={!datePart}>
+        <option value="" disabled>時</option>
+        {HOUR_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+      </select>
+      :
+      <select value={minute || ''} onChange={(e) => handleMinuteChange(e.target.value)} disabled={!datePart}>
+        <option value="" disabled>分</option>
+        {MINUTE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
+      </select>
+    </span>
+  );
+}
 
 // 名單來源：某一筆配對在辦理簽證標記「完成」(visaCompletedMap) 的，
 // 自動出現在這裡安排出境行程；填好航班資訊後按「已完成」
@@ -133,7 +172,35 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
     transportFee: initial.transportFee || '',
     billingParty: initial.billingParty || '',
     includeInBilling: !!initial.includeInBilling,
+    visaPhotoUrl: initial.visaPhotoUrl || '',
+    visaPhotoName: initial.visaPhotoName || '',
+    visaPhotoPath: initial.visaPhotoPath || '',
   });
+  const [uploading, setUploading] = useState(false);
+
+  async function handleUploadVisaPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_SIZE) {
+      alert('檔案太大（上限 4MB），請精簡後再上傳。');
+      return;
+    }
+    setUploading(true);
+    try {
+      const { url, name, path } = await uploadAttachment(file, 'laborAgency_attachments/visaPhoto');
+      setForm((f) => ({ ...f, visaPhotoUrl: url, visaPhotoName: name, visaPhotoPath: path }));
+    } catch (err) {
+      alert(`上傳失敗：${err?.message || '請稍後再試'}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleRemoveVisaPhoto() {
+    deleteAttachmentFile(form.visaPhotoPath);
+    setForm((f) => ({ ...f, visaPhotoUrl: '', visaPhotoName: '', visaPhotoPath: '' }));
+  }
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -149,13 +216,27 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
             <label>{t('航空公司', lang)}<input value={form.flightAirline} onChange={(e) => setForm({ ...form, flightAirline: e.target.value })} /></label>
             <label>{t('航班編號', lang)}<input value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} /></label>
             <label>{t('出入境航廈', lang)}<input value={form.flightTerminal} onChange={(e) => setForm({ ...form, flightTerminal: e.target.value })} /></label>
-            <label>{t('班機時間', lang)}<input type="datetime-local" value={form.flightTime} onChange={(e) => setForm({ ...form, flightTime: e.target.value })} /></label>
-            <label>{t('抵達時間', lang)}<input type="datetime-local" value={form.arrivalTime} onChange={(e) => setForm({ ...form, arrivalTime: e.target.value })} /></label>
+            <label>{t('班機時間', lang)}<DateTime24Input value={form.flightTime} onChange={(v) => setForm({ ...form, flightTime: v })} /></label>
+            <label>{t('抵達時間', lang)}<DateTime24Input value={form.arrivalTime} onChange={(v) => setForm({ ...form, arrivalTime: v })} /></label>
             <label>{t('車資費用', lang)}<input type="number" value={form.transportFee} onChange={(e) => setForm({ ...form, transportFee: e.target.value })} /></label>
             <label>{t('請款對象', lang)}<input value={form.billingParty} onChange={(e) => setForm({ ...form, billingParty: e.target.value })} /></label>
             <label>
               {t('是否列入客戶請款', lang)}
               <input type="checkbox" checked={form.includeInBilling} onChange={(e) => setForm({ ...form, includeInBilling: e.target.checked })} style={{ width: 'auto' }} />
+            </label>
+            <label>
+              {t('簽證照片', lang)}
+              {form.visaPhotoName ? (
+                <div className="row-actions">
+                  <span style={{ fontSize: 12 }}>{form.visaPhotoName}</span>
+                  <button type="button" onClick={() => viewFile(form.visaPhotoUrl)}>{t('顯示', lang)}</button>
+                  <button type="button" onClick={() => downloadFile(form.visaPhotoUrl, form.visaPhotoName)}>{t('下載', lang)}</button>
+                  <button type="button" className="danger" onClick={handleRemoveVisaPhoto} disabled={uploading}>{t('移除', lang)}</button>
+                </div>
+              ) : (
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={uploading} onChange={handleUploadVisaPhoto} />
+              )}
+              {uploading && <span className="muted" style={{ fontSize: 12 }}>{t('上傳中…', lang)}</span>}
             </label>
           </div>
           <div className="row-actions">

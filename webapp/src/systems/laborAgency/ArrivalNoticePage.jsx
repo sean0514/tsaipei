@@ -21,13 +21,17 @@ const DOC_PHOTO_PT = cmToPt(7) + 4;
 
 // 入境通知單可選擇帶入的證件照片類型——欄位名稱對應移工資料上的
 // photoUrl 欄位（見 ResumeInternalFields.jsx 的「文件上傳」區塊），下載
-// 時勾選哪幾種就把哪幾種嵌進 Excel。
+// 時勾選哪幾種就把哪幾種嵌進 Excel。簽證照片是唯一例外：存在依配對
+// （移工×雇主）各自獨立的 departureInfoMap（見 DeparturePage.jsx 的
+// 「出境安排」），不是移工文件本身的扁平欄位，所以用 perPairing 標記，
+// 下面抓圖網址時分開處理，不能直接 w[field]。
 const IMAGE_TYPES = [
   { key: 'passport', label: '護照', field: 'passportPhotoUrl' },
   { key: 'line', label: 'LINE', field: 'lineQrPhotoUrl' },
   { key: 'healthCard', label: '健保卡', field: 'healthCardPhotoUrl' },
   { key: 'residencePermit', label: '居留證', field: 'residencePermitPhotoUrl' },
   { key: 'phoneCard', label: '電話卡', field: 'phoneCardPhotoUrl' },
+  { key: 'visaPhoto', label: '簽證照片', field: 'visaPhotoUrl', perPairing: true },
 ];
 
 // 把圖片網址轉成 exceljs addImage 需要的 base64+副檔名；exceljs 只支援
@@ -143,6 +147,11 @@ export default function ArrivalNoticePage() {
       // 起飛時間另外顯示在表頭，跟抵達時間放一起比較——兩者是不同時間點
       // （起飛用的就是出境辦理那邊的班機時間本身，不是抵達時間的退回值）。
       const [, departureTimeRaw] = (flightRow.flightTime || '').split('T');
+      // 台灣電話號碼是在「辦理簽證」頁面依配對（移工×雇主）各自填寫、
+      // 存進 visaInfoMap，不是移工文件本身的扁平欄位——這裡原本讀
+      // w.taiwanPhone，永遠讀不到使用者實際填寫的值，改用 visaInfoOf 讀
+      // 正確位置（legacy 扁平欄位仍會透過 visaInfoOf 自己的退回邏輯涵蓋）。
+      const visaInfo = visaInfoOf(w, employerId);
       // 選擇帶入的證件照片，連同大頭照一次平行抓好（原本逐筆 await 排隊
       // 抓，按下按鈕跟真正跳出存檔之間會等很久，看起來像「按了沒反應」）
       // ——抓失敗的那幾張 fetchImageForExcel 內部已經接住回傳 null，不會
@@ -150,7 +159,7 @@ export default function ArrivalNoticePage() {
       const selectedTypes = IMAGE_TYPES.filter((it) => (imageSelections[selectionKey(w.id, employerId)] || {})[it.key]);
       const [photo, ...attachmentPhotos] = await Promise.all([
         fetchImageForExcel(w.photoUrl),
-        ...selectedTypes.map((type) => fetchImageForExcel(w[type.field])),
+        ...selectedTypes.map((type) => fetchImageForExcel(type.perPairing ? flightRow[type.field] : w[type.field])),
       ]);
       await downloadXlsx(`入境通知單_${w.name}.xlsx`, async (workbook) => {
         const sheet = workbook.addWorksheet('入境通知單');
@@ -175,8 +184,8 @@ export default function ArrivalNoticePage() {
           employerId ? employerLabel(employers, employerId, lang) : t('尚未配對', lang),
           w.birthDate || '', '越南', t(w.gender, lang) || '', w.passportNo || '',
           w.passportIssueDate || '', w.passportExpiry || '',
-          [w.approvalDocNumber, visaInfoOf(w, employerId).visaDocNumber].filter(Boolean).join('\n'),
-          t(w.maritalStatus, lang) || '', w.taiwanPhone || '',
+          [w.approvalDocNumber, visaInfo.visaDocNumber, visaInfo.recruitmentDocNumber].filter(Boolean).join('\n'),
+          t(w.maritalStatus, lang) || '', visaInfo.taiwanPhone || '',
         ]);
         row.getCell(3).alignment = { wrapText: true, vertical: 'middle' };
         row.getCell(11).alignment = { wrapText: true, vertical: 'middle' };
@@ -225,7 +234,7 @@ export default function ArrivalNoticePage() {
             <thead>
               <tr>
                 <th>{t('姓名', lang)}</th><th>{t('雇主', lang)}</th><th>{t('性別', lang)}</th>
-                <th>{t('護照號碼', lang)}</th><th>{t('簽證文號', lang)}</th><th>{t('航空公司', lang)}</th><th>{t('航班編號', lang)}</th>
+                <th>{t('護照號碼', lang)}</th><th>{t('簽證文號', lang)}</th><th>{t('招募文號', lang)}</th><th>{t('航空公司', lang)}</th><th>{t('航班編號', lang)}</th>
                 <th>{t('出入境航廈', lang)}</th><th>{t('班機時間', lang)}</th><th>{t('車資費用', lang)}</th>
                 <th>{t('請款對象', lang)}</th>
                 {!closed && canEditPage && <th>{t('下載時選擇帶入的證件照片', lang)}</th>}
@@ -244,6 +253,7 @@ export default function ArrivalNoticePage() {
                   <td>{t(w.gender, lang) || '—'}</td>
                   <td>{w.passportNo || '—'}</td>
                   <td>{visaInfo.visaDocNumber || '—'}</td>
+                  <td>{visaInfo.recruitmentDocNumber || '—'}</td>
                   <td>{info.flightAirline || '—'}</td>
                   <td>{info.flightNumber || '—'}</td>
                   <td>{info.flightTerminal || '—'}</td>
@@ -346,15 +356,17 @@ export default function ArrivalNoticePage() {
   );
 }
 
-// 編輯入境通知額外欄位：護照號碼/護照發照日期/核准文號/台灣電話號碼，
-// 這幾個是履歷表沒有、入境通知單才需要的欄位，直接存回移工資料
-// （laborAgency_workers），跟移工管理/移工名冊共用同一份文件。
+// 編輯入境通知額外欄位：護照號碼/護照發照日期/核准文號，這幾個是履歷表
+// 沒有、入境通知單才需要的欄位，直接存回移工資料（laborAgency_workers），
+// 跟移工管理/移工名冊共用同一份文件。台灣電話號碼原本也在這裡編輯（扁平
+// 欄位），但實際上一直依配對（移工×雇主）各自存在「辦理簽證」頁面的
+// visaInfoMap，這裡的扁平欄位從來不是下載時真正讀取的值——拿掉這個
+// 容易誤會「改了卻沒用」的重複欄位，改在這裡提示去「辦理簽證」頁面編輯。
 function ArrivalInfoModal({ worker, onCancel, onSave, lang }) {
   const [form, setForm] = useState({
     passportNo: worker.passportNo || '',
     passportIssueDate: worker.passportIssueDate || '',
     approvalDocNumber: worker.approvalDocNumber || '',
-    taiwanPhone: worker.taiwanPhone || '',
   });
 
   function handleSubmit(e) {
@@ -371,8 +383,8 @@ function ArrivalInfoModal({ worker, onCancel, onSave, lang }) {
             <label>{t('護照號碼', lang)}<input value={form.passportNo} onChange={(e) => setForm({ ...form, passportNo: e.target.value })} /></label>
             <label>{t('護照發照日期', lang)}<input type="date" value={form.passportIssueDate} onChange={(e) => setForm({ ...form, passportIssueDate: e.target.value })} /></label>
             <label>{t('核准文號', lang)}<input value={form.approvalDocNumber} onChange={(e) => setForm({ ...form, approvalDocNumber: e.target.value })} /></label>
-            <label>{t('台灣電話號碼', lang)}<input value={form.taiwanPhone} onChange={(e) => setForm({ ...form, taiwanPhone: e.target.value })} /></label>
           </div>
+          <p className="muted" style={{ fontSize: 13 }}>{t('台灣電話號碼、簽證文號、招募文號請到「辦理簽證」頁面編輯。', lang)}</p>
           <div className="row-actions">
             <button type="submit" className="primary">{t('儲存', lang)}</button>
             <button type="button" onClick={onCancel}>{t('取消', lang)}</button>

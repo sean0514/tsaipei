@@ -33,6 +33,18 @@ export function isNantouZhushanDorm(dormName) {
   return (dormName || '').startsWith(NANTOU_ZHUSHAN_DORM_NAME);
 }
 
+// 水電瓦斯費分攤對象：這個月住過這間宿舍的所有住戶(排除已離宿歸檔
+// h.completed、沒填入住日的紀錄)，連同各自這個月實際住的天數——
+// StudentBillingPage.jsx(跟學生實際收費)、DormProfitLossPage.jsx(明細)、
+// 這裡(宿舍損益收入加總)三邊共用同一個定義，不會各自維護一份篩選條件
+// 卻不小心兜不起來。
+export function utilityResidentsOf(dormName, range, housingRecords) {
+  return (housingRecords || [])
+    .filter((h) => h.type === dormName && !h.completed && h.checkIn)
+    .map((h) => ({ h, days: dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) }))
+    .filter((e) => e.days > 0);
+}
+
 export function monthRange(monthStr) {
   const [y, m] = (monthStr || '').split('-').map(Number);
   if (!y || !m) return null;
@@ -289,9 +301,14 @@ const DORM_FEE_KEYS = ['monthlyDormFee', 'monthlyDormManageFee'];
 
 // 宿舍費(monthlyDormFee)改成代收代付性質(鈞羽收到客戶這筆錢後原封不動付給
 // 宿舍，不是公司服務收入，不計稅)，不再併入服務費/宿管費那些未稅項目算
-// 稅——只有客戶名稱包含「鼎泰豐」維持舊制，宿舍費仍照原本方式計稅。
-export function isDormFeePassThroughClient(client) {
-  return !(client || '').includes('鼎泰豐');
+// 稅——只有客戶名稱包含「鼎泰豐」維持舊制，宿舍費仍照原本方式計稅；客戶
+// 名稱包含「寒舍」的話，宿舍費不走代收代付、也不留在「宿舍費(未稅)」，
+// 改併入「宿舍其他費用(廠商代付未稅)」這個科目(一樣要計稅，只是跟宿舍
+// 管理「填寫其他費用」廠商代付的雜支算在同一欄顯示/請款)。
+export function dormFeeCategoryForClient(client) {
+  if ((client || '').includes('鼎泰豐')) return 'taxed';
+  if ((client || '').includes('寒舍')) return 'otherFee';
+  return 'passThrough';
 }
 
 // 日常支出申請選了「須請款(實習單位)」且已核准/已匯款的紀錄，不分「支出」
@@ -374,7 +391,12 @@ export function buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx) {
   const { dormitories, housingRecords, dormitoryUtilities } = ctx;
   const range = monthRange(monthStr);
   if (!range) return {};
-  const totals = {};
+  // 先加總每個客戶分攤到的「未四捨五入」金額，最後才四捨五入一次——不能
+  // 像之前那樣先算出每人應攤的四捨五入金額(perHead)、再把這個已經四捨
+  // 五入過的數字逐一加到同一個客戶身上：同一個客戶在同一間宿舍如果有
+  // 好幾個學生，先四捨五入再加總會跟「先加總、最後才四捨五入一次」算出
+  // 不一樣(通常更少)的金額。
+  const rawTotals = {};
   (dormitories || []).forEach((d) => {
     const u = (dormitoryUtilities || []).find((x) => x.dormitoryId === d.id && x.month === monthStr);
     if (!u) return;
@@ -385,14 +407,16 @@ export function buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx) {
     const residents = (housingRecords || []).filter((h) =>
       h.type === d.name && h.payer === '廠商代付' && dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0);
     if (!residents.length) return;
-    const perHead = Math.round(vendorPaidTotal / residents.length);
+    const rawPerHead = vendorPaidTotal / residents.length;
     residents.forEach((h) => {
       const pair = studentProjectClientPair(h.studentId, ctx);
       if (!pair) return;
       const key = `${pair.projectCode}||${pair.client}`;
-      totals[key] = (totals[key] || 0) + perHead;
+      rawTotals[key] = (rawTotals[key] || 0) + rawPerHead;
     });
   });
+  const totals = {};
+  Object.keys(rawTotals).forEach((key) => { totals[key] = Math.round(rawTotals[key]); });
   return totals;
 }
 
@@ -463,22 +487,31 @@ export function computeClientBillingForMonth(monthStr, ctx) {
     // 宿舍其他費用(廠商代付)：跟宿舍費/宿管費一樣未稅、要計稅，不受
     // billDorm='否' 影響(那個設定只管「不跟這個客戶收宿舍費/宿管費月費
     // 率」，不影響實際發生的廠商代付雜支代墊)。
-    const dormOtherFeeCharge = vendorOtherFeeCharges[key] || 0;
-    amounts.dormOtherFeeCharge = dormOtherFeeCharge;
+    let dormOtherFeeCharge = vendorOtherFeeCharges[key] || 0;
     // 代收代付(廠商代付的水電瓦斯費)：純粹代墊，沒有公司服務在裡面，
     // 比照代墊費用(供應商)不計稅，直接算進合計總額。
     const dormUtilityPassThrough = vendorUtilityCharges[key] || 0;
     amounts.dormUtilityPassThrough = dormUtilityPassThrough;
-    // 代收宿舍費：宿舍費(monthlyDormFee)改成代收代付性質，鈞羽原封不動轉付
-    // 給宿舍，不計稅，不算進服務費/宿管費那些未稅項目；鼎泰豐維持舊制，
-    // 宿舍費仍留在 amounts.monthlyDormFee 裡照原本方式計稅。
-    const collectedDormFee = isDormFeePassThroughClient(g.client) ? amounts.monthlyDormFee : 0;
-    if (collectedDormFee) amounts.monthlyDormFee = 0;
+    // 宿舍費(monthlyDormFee)依客戶分三種處理：預設代收代付(鈞羽原封不動
+    // 轉付給宿舍、不計稅)；鼎泰豐維持舊制(留在 amounts.monthlyDormFee 照
+    // 原本方式計稅)；寒舍改併入「宿舍其他費用(廠商代付未稅)」(一樣計稅，
+    // 只是不要單獨列「宿舍費(未稅)」這一項)。
+    const dormFeeCategory = dormFeeCategoryForClient(g.client);
+    let collectedDormFee = 0;
+    if (dormFeeCategory === 'passThrough') {
+      collectedDormFee = amounts.monthlyDormFee;
+      amounts.monthlyDormFee = 0;
+    } else if (dormFeeCategory === 'otherFee') {
+      dormOtherFeeCharge += amounts.monthlyDormFee;
+      amounts.monthlyDormFee = 0;
+    }
+    amounts.dormOtherFeeCharge = dormOtherFeeCharge;
     amounts.collectedDormFee = collectedDormFee;
     // 文件費/機票費/體檢費/服務費/宿舍費(鼎泰豐)/宿管費/宿舍其他費用(廠商
-    // 代付)都是未稅金額，稅金算這些加上「代墊費用(鈞羽未稅)」的 5%；
-    // 「代墊費用(供應商)」「代收代付」「代收宿舍費」不計稅。合計＝以上
-    // 未稅項目加總 + 稅金 + 代墊費用(供應商) + 代收代付 + 代收宿舍費。
+    // 代付，含寒舍的宿舍費)都是未稅金額，稅金算這些加上「代墊費用(鈞羽
+    // 未稅)」的 5%；「代墊費用(供應商)」「代收代付」「代收宿舍費」不計稅。
+    // 合計＝以上未稅項目加總 + 稅金 + 代墊費用(供應商) + 代收代付 + 代收
+    // 宿舍費。
     const taxableAmount = amounts.monthlyProcessingFee + amounts.monthlyAirfareFee + amounts.monthlyMedicalCheckFee
       + amounts.monthlyServiceFee + amounts.monthlyDormFee + amounts.monthlyDormManageFee + dormOtherFeeCharge + dailyExpenseJunyu;
     const tax = Math.round(taxableAmount * 0.05);
@@ -524,9 +557,10 @@ function sumDormPnlEntries(entries) {
 // 住戶另外加計「客戶費用建檔」設定的宿管費費率，同樣 ÷ 當月天數 × 住在這
 // 間宿舍的天數) + 日常支出申請(項目=宿舍設備、綁定這間宿舍、類型=收入、
 // 已核准/已匯款) + 宿舍管理「填寫其他費用」自訂項目標類型=收入的金額
-// + 水電瓦斯費收入(這個月住過這間宿舍的所有人平分水電瓦斯費、電費另外
-// 每人每月固定加收200元(南投竹山再加500元)，不論付款方式，這是實際
-// 跟學生收到的錢，不是只算在成本面) + 電動車月租金收入(住宿紀錄勾選
+// + 水電瓦斯費收入(這個月住過這間宿舍的所有人依實際住宿天數比例分攤
+// 水電瓦斯費、電費另外每人每月固定加收200元(南投竹山再加500元，這筆
+// 固定加收也依天數比例收取)，不論付款方式，這是實際跟學生收到的錢，
+// 不是只算在成本面) + 電動車月租金收入(住宿紀錄勾選
 // 「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數
 // 比例計算，跟「學生請款計算」頁面的算法一致)；
 // 成本＝租金
@@ -626,21 +660,25 @@ export function computeDormProfitLossForYear(year, ctx) {
 
       // 水電瓦斯費收入：跟學生請款計算(StudentBillingPage.jsx billingFor)
       // 同一套公式——不論住宿紀錄的付款方式(學生自付/廠商代付)，水電瓦斯費
-      // 一律由這個月住過這間宿舍的所有人平分，電費另外每人每月固定加收
-      // ELECTRICITY_FLAT_FEE_PER_HEAD 元(南投竹山宿舍再加
-      // NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD 元)，這些都是實際
-      // 跟學生收到的錢，要算成宿舍損益的收入——不然水電瓦斯費成本面有算，
-      // 收入面卻完全沒認列，加收的部分更是整筆漏算。宿舍管理標「廠商宿舍」
-      // (d.isVendorDorm)的宿舍不加收這兩筆，水電瓦斯其他費用仍照常分攤。
-      const utilityResidentCount = (housingRecords || []).filter((h) => {
-        if (h.type !== d.name || h.completed || !h.checkIn) return false;
-        return dateOverlapDays(range.start, range.end, h.checkIn, h.checkOut) > 0;
-      }).length;
-      const utilityPerHead = (amount) => (utilityResidentCount > 0 ? Math.round((Number(amount) || 0) / utilityResidentCount) : 0);
-      const utilityElectricityFlatFee = d.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD;
-      const utilityElectricitySurcharge = !d.isVendorDorm && isNantouZhushanDorm(d.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0;
-      const utilityIncome = utilityResidentCount > 0
-        ? utilityResidentCount * (utilityPerHead(u?.waterFee) + utilityPerHead(u?.electricityFee) + utilityElectricityFlatFee + utilityElectricitySurcharge + utilityPerHead(u?.gasFee))
+      // 改成依「這個月實際住的天數」比例分攤(總金額 × 自己天數 ÷ 全部住戶
+      // 天數總和)，不是單純依人頭平分，不然只住幾天的學生會跟住滿月的學生
+      // 收一樣的錢；電費另外每人每月固定加收 ELECTRICITY_FLAT_FEE_PER_HEAD
+      // 元(南投竹山宿舍再加 NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD
+      // 元)，這筆固定加收也一併改成依天數比例(住幾天收幾天的比例，不是
+      // 不論住幾天都收全額)。這些都是實際跟學生收到的錢，要算成宿舍損益的
+      // 收入——不然水電瓦斯費成本面有算，收入面卻完全沒認列，加收的部分
+      // 更是整筆漏算。宿舍管理標「廠商宿舍」(d.isVendorDorm)的宿舍不加收
+      // 這兩筆固定費用，水電瓦斯其他費用仍照常分攤。
+      // 因為每個住戶的分攤金額加總起來本來就等於總金額(除了四捨五入誤差)，
+      // 這裡不用像 StudentBillingPage.jsx 那樣逐一算出每個住戶的金額再加總，
+      // 直接用宿舍管理當月填寫的金額本身就是水電瓦斯費收入的加總。
+      const utilityResidents = utilityResidentsOf(d.name, range, housingRecords);
+      const utilityResidentDaysTotal = utilityResidents.reduce((sum, e) => sum + e.days, 0);
+      const utilityFlatFeePerDay = d.isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD + (isNantouZhushanDorm(d.name) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0);
+      const utilityFlatFeeIncome = utilityFlatFeePerDay && range.daysInMonth > 0
+        ? Math.round((utilityFlatFeePerDay * utilityResidentDaysTotal) / range.daysInMonth) : 0;
+      const utilityIncome = utilityResidentDaysTotal > 0
+        ? (Number(u?.waterFee) || 0) + (Number(u?.electricityFee) || 0) + (Number(u?.gasFee) || 0) + utilityFlatFeeIncome
         : 0;
 
       monthly.push({
