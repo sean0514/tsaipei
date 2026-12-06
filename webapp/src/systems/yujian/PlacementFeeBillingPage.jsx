@@ -30,7 +30,7 @@ const CSV_FIELDS = [
   { key: 'worker', label: '工人編號' }, { key: 'placementLocation', label: '安置地點' }, { key: 'responsibleRep', label: '負責業務' },
   { key: 'status', label: '狀態' }, { key: 'placementStartDate', label: '安置開始日期' },
   { key: 'days', label: '已安置天數' }, { key: 'amount', label: '應收安置費' },
-  { key: 'paid', label: '已收金額' }, { key: 'balance', label: '餘額' },
+  { key: 'paid', label: '已收金額' }, { key: 'balance', label: '餘額' }, { key: 'depositFeeClosed', label: '已結案' },
 ];
 
 export default function PlacementFeeBillingPage() {
@@ -40,6 +40,7 @@ export default function PlacementFeeBillingPage() {
   const { rows: placementList, loading, update } = useCollection('yujian_placementList');
   const { rows: workers } = useCollection('yujian_workers');
   const [q, setQ] = useState('');
+  const [showClosed, setShowClosed] = useState(false);
   const [viewingId, setViewingId] = useState(null);
 
   function workerName(id) {
@@ -54,13 +55,21 @@ export default function PlacementFeeBillingPage() {
   });
 
   const searchQuery = q.trim().toLowerCase();
-  const filtered = items.filter((r) => !searchQuery || `${r.worker} ${r.placementLocation || ''} ${r.responsibleRep || ''}`.toLowerCase().includes(searchQuery));
+  // 按過「結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含，勾
+  // 「顯示已結案」也能在畫面上找回來、按「復原」還原）。
+  const filtered = items
+    .filter((r) => showClosed || !r.depositFeeClosed)
+    .filter((r) => !searchQuery || `${r.worker} ${r.placementLocation || ''} ${r.responsibleRep || ''}`.toLowerCase().includes(searchQuery));
   const viewing = viewingId ? items.find((r) => r.id === viewingId) : null;
 
   if (!canViewPage) return <NoAccess />;
 
   function handleExport() {
-    exportEntityCSV(filtered, CSV_FIELDS, '安置人員請款');
+    exportEntityCSV(items, CSV_FIELDS, '安置人員請款');
+  }
+
+  function toggleClosed(id, closed) {
+    update(id, { depositFeeClosed: closed });
   }
 
   function addPayment(id, payment) {
@@ -84,8 +93,14 @@ export default function PlacementFeeBillingPage() {
           <button onClick={handleExport}>下載完整資料</button>
         </div>
       </div>
-      <p className="split-note">安置地點、負責業務、狀態這幾欄要修改請到「安置中名單」那頁改。安置費算到今天，還在安置中的人金額每天都會增加；餘額 = 應收安置費－已收金額，點「收款紀錄」可以新增/刪除每一筆實際收到的款項。</p>
-      <input placeholder="搜尋工人編號、安置地點或負責業務" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 16, width: 280 }} />
+      <p className="split-note">安置地點、負責業務、狀態這幾欄要修改請到「安置中名單」那頁改。安置費算到今天，還在安置中的人金額每天都會增加；餘額 = 應收安置費－已收金額，點「收款紀錄」可以新增/刪除每一筆實際收到的款項。這筆請款處理完畢可以按「結案」，會從清單消失（資料還在，下載完整資料時仍會包含），勾「顯示已結案」可以找回來並按「復原」。</p>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
+        <input placeholder="搜尋工人編號、安置地點或負責業務" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+          <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+          顯示已結案
+        </label>
+      </div>
       {loading ? <p className="muted">載入中…</p> : (
         <div className="table-wrap"><table>
           <thead>
@@ -100,13 +115,20 @@ export default function PlacementFeeBillingPage() {
                 <td>{r.worker}</td>
                 <td>{r.placementLocation || '—'}</td>
                 <td>{r.responsibleRep || '—'}</td>
-                <td>{r.status || '—'}</td>
+                <td>{r.status || '—'}{r.depositFeeClosed && <span className="tag tag-grey" style={{ marginLeft: 6 }}>已結案</span>}</td>
                 <td>{r.placementStartDate || '—'}</td>
                 <td>{r.days}</td>
                 <td>{r.amount.toLocaleString()}</td>
                 <td>{r.paid.toLocaleString()}</td>
                 <td style={r.balance > 0 ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{r.balance.toLocaleString()}</td>
-                <td><button onClick={() => setViewingId(r.id)}>收款紀錄</button></td>
+                <td className="row-actions">
+                  <button onClick={() => setViewingId(r.id)}>收款紀錄</button>
+                  {canEditPage && (
+                    r.depositFeeClosed
+                      ? <button onClick={() => toggleClosed(r.id, false)}>復原</button>
+                      : <button onClick={() => toggleClosed(r.id, true)}>結案</button>
+                  )}
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && <tr><td colSpan={10} className="muted">沒有資料</td></tr>}
