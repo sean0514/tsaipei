@@ -172,6 +172,7 @@ import YujianClosedCasesPage from './systems/yujian/ClosedCasesPage';
 import YujianMeetingsPage from './systems/yujian/MeetingsPage';
 import YujianDailyExpenseApplicationPage from './systems/yujian/DailyExpenseApplicationPage';
 import YujianPostageFeeRecordPage from './systems/yujian/PostageFeeRecordPage';
+import YujianPlacementBillingPage from './systems/yujian/PlacementBillingPage';
 import InventoryPage from './systems/foodfactory/InventoryPage';
 import StockPage from './systems/foodfactory/StockPage';
 import SuppliersPage from './systems/foodfactory/SuppliersPage';
@@ -286,6 +287,7 @@ const PAGES = {
     meetings: YujianMeetingsPage,
     dailyExpenseApplication: YujianDailyExpenseApplicationPage,
     postageFee: YujianPostageFeeRecordPage,
+    placementBilling: YujianPlacementBillingPage,
     users: UsersPage,
   },
   // 越南實習生系統：複製 tsaipei 架構，分頁依 tsaipei 的分批複製進度陸續
