@@ -98,7 +98,12 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
   return (
     <div className="table-wrap sticky-header">
       <table>
-        <thead><tr><th>學生</th><th>語言等級</th>{FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}{canEditPage && <th></th>}</tr></thead>
+        <thead>
+          <tr>
+            <th>學生</th><th>語言等級</th><th>報考時間</th><th>費用</th><th>成績公告時間</th>
+            {FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}{canEditPage && <th></th>}
+          </tr>
+        </thead>
         <tbody>
           {rows.map((r) => {
             const lang = studentLangLevel(r.studentId);
@@ -106,6 +111,9 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               <tr key={r.id}>
                 <td>{studentName(r.studentId)}</td>
                 <td>{lang.label ? <span className={`tag ${lang.cls}`}>{lang.label}</span> : '—'}</td>
+                <td>{lang.needsExam ? (lang.examDate || '—') : ''}</td>
+                <td>{lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : ''}</td>
+                <td>{lang.needsExam ? (lang.resultDate || '—') : ''}</td>
                 {FIELDS.map((f) => <td key={f.key}>{r[f.key] || '—'}</td>)}
                 {canEditPage && (
                   <td>
@@ -118,7 +126,7 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 1 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 4 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
     </div>
@@ -142,13 +150,16 @@ export default function InTaiwanVisaPage() {
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   // 語言等級取自「學生資料」的語言能力證明類別+等級(例如「華語 B1」)，
   // 不另外在這裡重複維護一份——學生資料改了，這裡自動跟著變。A1(含)以下
-  // 標黃色提醒要注意，A2(含)以上標淺綠色。
+  // 標黃色提醒要注意，A2(含)以上標淺綠色；報考時間/費用/成績公告時間
+  // 只有A1(含)以下(含還沒填等級)才需要顯示，A2以上代表語言能力證明已經
+  // 達標，不用再管報考這件事，欄位就不顯示。
   const studentLangLevel = (id) => {
     const s = students.find((x) => x.id === id);
     const level = s?.langProofLevel || '';
     const label = [s?.langProofType, level].filter(Boolean).join(' ');
     const cls = level === 'A1' ? 'tag-amber' : (level === 'A2' || level === 'B1') ? 'tag-green' : '';
-    return { label, cls };
+    const needsExam = level !== 'A2' && level !== 'B1';
+    return { label, cls, needsExam, examDate: s?.langProofExamDate || '', fee: s?.langProofFee || '', resultDate: s?.langProofResultDate || '' };
   };
   const searchQuery = q.trim().toLowerCase();
   const visible = rows.filter((r) => !searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery));
@@ -231,7 +242,7 @@ export default function InTaiwanVisaPage() {
       <div className="page-header">
         <div>
           <h2>在台簽證追蹤</h2>
-          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」自動判斷(有第二次離台時間看那個日期；沒有但已排定第二次入台時間代表還會再入境一次、不算離台；都沒有就看第一次離台時間)，不用手動勾選，跟「在台關懷紀錄」用同一套規則(透過同步到學生資料的日期欄位)保證兩邊一致；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」自動判斷(有第二次離台時間看那個日期；沒有但已排定第二次入台時間代表還會再入境一次、不算離台；都沒有就看第一次離台時間)，不用手動勾選，跟「在台關懷紀錄」用同一套規則(透過同步到學生資料的日期欄位)保證兩邊一致；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button disabled={backfilling} onClick={handleBackfillFirstEntryExpenses}>{backfilling ? '補建立中…' : '補建立入境費用'}</button>}
