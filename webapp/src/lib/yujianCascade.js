@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDocs, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // 案件（申辦進度追蹤／已入台名單）的進度狀態，或轉出/離境紀錄清單裡任一筆
@@ -17,12 +17,17 @@ export async function ensurePlacementRecord(workerId) {
 
 // 請款紀錄（yujian_placementBilling）依工人去重建立——請款紀錄頁面自己的
 // useEffect 會依「錄取名單」「已入台名單」目前還存在哪些工人，呼叫這個
-// 函式補上缺的，每個工人只會有一筆。
+// 函式補上缺的。文件 ID 直接用 workerId（不是自動產生的亂數 ID），這樣
+// 同一個工人不管同時被呼叫幾次都只會對到同一份文件，不會像「先查詢有沒有、
+// 沒有才新增」那種寫法一樣，在兩次呼叫的查詢都還沒看到對方寫入結果時，
+// 各自以為「還沒有」而各自新增一筆，變成同一個工人出現兩筆重複的空白
+// 請款紀錄。
 export async function ensureBillingRecord(workerId, employerId) {
   if (!workerId) return;
-  const existing = await getDocs(query(collection(db, 'yujian_placementBilling'), where('workerId', '==', workerId)));
-  if (!existing.empty) return;
-  await addDoc(collection(db, 'yujian_placementBilling'), { workerId, employerId: employerId || '' });
+  const ref = doc(db, 'yujian_placementBilling', workerId);
+  const snap = await getDoc(ref);
+  if (snap.exists()) return;
+  await setDoc(ref, { workerId, employerId: employerId || '' });
 }
 
 // 錄取名單狀態變成「確認錄取」時自動建立申辦進度追蹤案件（以媒合紀錄為

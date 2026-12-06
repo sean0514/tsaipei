@@ -98,6 +98,24 @@ export default function MonthlyBillingPage() {
         remove(r.id);
       }
     });
+
+    // 修 ensureBillingRecord 改用固定文件 ID 之前，舊版「先查詢有沒有、
+    // 沒有才新增」的寫法在短時間內被連續呼叫兩次時，可能已經對同一個工人
+    // 各自新增過一筆，變成同一個工人出現兩筆重複的空白紀錄——這裡一次性
+    // 清掉：同一個工人若有多筆，優先留下已經填過資料的那筆（沒有就留第
+    // 一筆），其餘「還是空白」的重複紀錄自動刪除（已經填過資料的重複紀錄
+    // 不會被刪，留著讓使用者自己確認要合併哪一筆）。
+    const byWorker = new Map();
+    rows.forEach((r) => {
+      if (!r.workerId) return;
+      if (!byWorker.has(r.workerId)) byWorker.set(r.workerId, []);
+      byWorker.get(r.workerId).push(r);
+    });
+    byWorker.forEach((list) => {
+      if (list.length <= 1) return;
+      const keep = list.find((r) => !isBlankBillingRecord(r)) || list[0];
+      list.forEach((r) => { if (r.id !== keep.id && isBlankBillingRecord(r)) remove(r.id); });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, admittedLoading, arrivedLoading, matchesLoading, canViewPage, admittedList, arrivedList, matches, rows]);
 
@@ -165,13 +183,15 @@ export default function MonthlyBillingPage() {
                           if (c.key.endsWith('Amount')) return <td key={c.key}>{r[c.key] ? Number(r[c.key]).toLocaleString() : '—'}</td>;
                           if (c.key.endsWith('Date')) {
                             return (
-                              <td key={c.key} className="row-actions">
-                                <span>{r[c.key] || '未收取'}</span>
-                                {canEditPage && (
-                                  r[c.key]
-                                    ? <button onClick={() => update(r.id, { [c.key]: '' })}>清除</button>
-                                    : <button onClick={() => update(r.id, { [c.key]: new Date().toISOString().slice(0, 10) })}>確認收取</button>
-                                )}
+                              <td key={c.key}>
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                                  <span>{r[c.key] || '未收取'}</span>
+                                  {canEditPage && (
+                                    r[c.key]
+                                      ? <button onClick={() => update(r.id, { [c.key]: '' })}>清除</button>
+                                      : <button onClick={() => update(r.id, { [c.key]: new Date().toISOString().slice(0, 10) })}>確認收取</button>
+                                  )}
+                                </div>
                               </td>
                             );
                           }
