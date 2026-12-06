@@ -14,9 +14,9 @@ function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
 }
 
-// 每筆請款紀錄對應「安置中名單」裡一位工人、一個月份——辦件費跟年度服務費
-// 不是每個月都會收，沒有這個月的費用時金額留空、狀態維持「不適用」即可，
-// 每月服務費則是每個月都會產生，預設「未收款」。
+// 每筆請款紀錄對應一位工人、一個月份——辦件費跟年度服務費不是每個月都會
+// 收，沒有這個月的費用時金額留空、狀態維持「不適用」即可，每月服務費
+// 則是每個月都會產生，預設「未收款」。
 const FEE_STATUSES = ['不適用', '未收款', '已收款'];
 
 const LIST_COLUMNS = [
@@ -41,24 +41,18 @@ const CSV_FIELDS = [
   { key: 'notes', label: '備註' },
 ];
 
-export default function PlacementBillingPage() {
+export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
-  const canEditPage = computeCanEdit(system, 'placementBilling', role, overrides);
-  const canViewPage = computeCanView(system, 'placementBilling', role, overrides);
+  const canEditPage = computeCanEdit(system, 'monthlyBilling', role, overrides);
+  const canViewPage = computeCanView(system, 'monthlyBilling', role, overrides);
   const { rows, loading, add, update, remove } = useCollection('yujian_placementBilling');
-  const { rows: placementList } = useCollection('yujian_placementList');
   const { rows: workers } = useCollection('yujian_workers');
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const [month, setMonth] = useState(currentMonthStr());
-  const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '安置人員請款', requiredKeys: ['workerId', 'month'], canEdit: canEditPage });
+  const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '每月請款項目', requiredKeys: ['workerId', 'month'], canEdit: canEditPage });
   const { visibleKeys, toggleColumn } = useColumnVisibility(LIST_COLUMNS);
   const columns = LIST_COLUMNS.filter((c) => visibleKeys.has(c.key));
-
-  // 下拉選單只列「安置中名單」裡還在安置中（還沒確認離台）的工人——這個
-  // 請款頁面本來就是為了這群沒有雇主、待在安置地點的人設計的。
-  const placedWorkerIds = new Set(placementList.filter((r) => !r.confirmedDeparted).map((r) => r.workerId));
-  const placedWorkers = workers.filter((w) => placedWorkerIds.has(w.id));
 
   function workerName(id) {
     return workerLabel(workers.find((w) => w.id === id));
@@ -66,7 +60,7 @@ export default function PlacementBillingPage() {
 
   function handleDownloadMonth() {
     const monthRows = rows.filter((r) => r.month === month);
-    exportEntityCSV(monthRows, CSV_FIELDS, `安置人員請款_${month}`);
+    exportEntityCSV(monthRows, CSV_FIELDS, `每月請款項目_${month}`);
   }
 
   const searchQuery = q.trim().toLowerCase();
@@ -91,8 +85,8 @@ export default function PlacementBillingPage() {
     <div className="content">
       <div className="page-header">
         <div>
-          <h2>安置人員請款</h2>
-          <div className="page-desc">安置中名單工人的每月請款項目：辦件費、每月服務費、年度服務費{!canEditPage && '（唯讀）'}</div>
+          <h2>每月請款項目</h2>
+          <div className="page-desc">依工人記錄每月請款項目：辦件費、每月服務費、年度服務費{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({ month, processingFeeStatus: '不適用', monthlyServiceFeeStatus: '未收款', annualServiceFeeStatus: '不適用' })}>+ 新增請款紀錄</button>}
@@ -129,12 +123,12 @@ export default function PlacementBillingPage() {
           </tbody>
         </table></div>
       )}
-      {editing && <PlacementBillingFormModal initial={editing} workers={placedWorkers} onCancel={() => setEditing(null)} onSave={handleSave} />}
+      {editing && <MonthlyBillingFormModal initial={editing} workers={workers} onCancel={() => setEditing(null)} onSave={handleSave} />}
     </div>
   );
 }
 
-function PlacementBillingFormModal({ initial, workers, onCancel, onSave }) {
+function MonthlyBillingFormModal({ initial, workers, onCancel, onSave }) {
   const [form, setForm] = useState(initial);
 
   function setField(key, value) {
