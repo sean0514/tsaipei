@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit, canView as computeCanView } from '../../lib/permissions';
@@ -8,6 +8,7 @@ import { useColumnVisibility } from '../../lib/useColumnVisibility';
 import ColumnPicker from '../../components/ColumnPicker';
 import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
+import { ensureBillingRecord } from '../../lib/yujianCascade';
 
 // 三年服務費各自有自己的收取時間（三年通常不是同一天收），辦件費也有
 // 自己的收取時間——每個收取時間欄位旁邊都是「確認收取」按鈕，按一下直接
@@ -43,6 +44,15 @@ const CSV_FIELDS = [
   { key: 'notes', label: '備註' }, { key: 'confirmedClosed', label: '已結案' },
 ];
 
+// 這筆請款紀錄是不是完全沒人填過任何東西——只有「空白、純粹自動帶入」
+// 的紀錄，來源（錄取名單/已入台名單）被刪掉時才會一起自動刪除；只要
+// 填過雇主、任何一項金額/收取時間或備註，就永遠不會被這個自動清除動作
+// 碰到，避免已經輸入的實際資料因為別的分頁刪一筆紀錄就無聲消失。
+function isBlankBillingRecord(r) {
+  if (r.employerId || r.notes) return false;
+  return FEE_ITEMS.every((f) => !r[f.amountKey] && !r[f.dateKey]);
+}
+
 export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'monthlyBilling', role, overrides);
@@ -50,6 +60,9 @@ export default function MonthlyBillingPage() {
   const { rows, loading, add, update, remove } = useCollection('yujian_placementBilling');
   const { rows: workers } = useCollection('yujian_workers');
   const { rows: employers } = useCollection('yujian_employers');
+  const { rows: admittedList, loading: admittedLoading } = useCollection('yujian_admittedList');
+  const { rows: arrivedList, loading: arrivedLoading } = useCollection('yujian_arrivedList');
+  const { rows: matches, loading: matchesLoading } = useCollection('yujian_matches');
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '請款紀錄', requiredKeys: ['workerId'], canEdit: canEditPage });
@@ -62,6 +75,31 @@ export default function MonthlyBillingPage() {
   function employerName(id) {
     return employers.find((e) => e.id === id)?.employerName || '(未設定)';
   }
+
+  // 自動帶入：工人只要出現在「錄取名單」或「已入台名單」，這裡就該有一筆
+  // 請款紀錄；自動清除：工人兩邊都已經找不到了（表示來源那筆被刪掉了），
+  // 且這筆請款紀錄還是空白的（isBlankBillingRecord），就跟著自動刪除。
+  // 錄取名單本身沒存 workerId，要透過 matchId 查媒合紀錄才能找到工人。
+  useEffect(() => {
+    if (loading || admittedLoading || arrivedLoading || matchesLoading || !canViewPage) return;
+    const admittedEntries = admittedList
+      .map((r) => matches.find((m) => m.id === r.matchId))
+      .filter((m) => m?.workerId)
+      .map((m) => [m.workerId, m.employerId]);
+    const arrivedEntries = arrivedList
+      .filter((r) => r.workerId)
+      .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
+    const linkedWorkerIds = new Set([...admittedEntries, ...arrivedEntries].map(([workerId]) => workerId));
+
+    [...admittedEntries, ...arrivedEntries].forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
+
+    rows.forEach((r) => {
+      if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isBlankBillingRecord(r)) {
+        remove(r.id);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, admittedLoading, arrivedLoading, matchesLoading, canViewPage, admittedList, arrivedList, matches, rows]);
 
   const searchQuery = q.trim().toLowerCase();
   // 按過「已結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含）。
