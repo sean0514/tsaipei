@@ -298,7 +298,7 @@ export const SYSTEMS = {
   },
   yujian: {
     label: '外勞仲介管理系統',
-    // 新增「會計人員」角色：只能編輯「安置人員請款」「每月請款項目」這兩個
+    // 新增「會計人員」角色：只能編輯「安置人員請款」「請款紀錄」這兩個
     // 會計專用頁面，其他分頁預設都是 'none'（下面每個模組明確列出，跟其他
     // 角色一致）；只有儀表板、安置中名單給 'view'，方便會計對照是哪些工人
     // 要請款。
@@ -324,7 +324,7 @@ export const SYSTEMS = {
       dailyExpenseApplication: '日常支出申請',
       postageFee: '郵資費用紀錄',
       placementFeeBilling: '安置人員請款',
-      monthlyBilling: '每月請款項目',
+      monthlyBilling: '請款紀錄',
       users: '使用人員',
     },
     defaultPermissions: {
