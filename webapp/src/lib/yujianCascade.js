@@ -22,12 +22,16 @@ export async function ensurePlacementRecord(workerId) {
 // 沒有才新增」那種寫法一樣，在兩次呼叫的查詢都還沒看到對方寫入結果時，
 // 各自以為「還沒有」而各自新增一筆，變成同一個工人出現兩筆重複的空白
 // 請款紀錄。
+// autoCreated: true 標記「這筆是系統自動帶入的，還沒有人碰過」——雇主ID
+// 這類欄位本來就可能是系統自動查出來帶進去的，不能當成「有人填過資料」
+// 的證據，所以用這個獨立旗標，不要靠猜欄位內容。使用者在請款紀錄頁面
+// 編輯/按過任何按鈕之後，頁面那邊會把這個旗標改成 false。
 export async function ensureBillingRecord(workerId, employerId) {
   if (!workerId) return;
   const ref = doc(db, 'yujian_placementBilling', workerId);
   const snap = await getDoc(ref);
   if (snap.exists()) return;
-  await setDoc(ref, { workerId, employerId: employerId || '' });
+  await setDoc(ref, { workerId, employerId: employerId || '', autoCreated: true });
 }
 
 // 錄取名單狀態變成「確認錄取」時自動建立申辦進度追蹤案件（以媒合紀錄為

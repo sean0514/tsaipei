@@ -44,12 +44,18 @@ const CSV_FIELDS = [
   { key: 'notes', label: '備註' }, { key: 'confirmedClosed', label: '已結案' },
 ];
 
-// 這筆請款紀錄是不是完全沒人填過任何東西——只有「空白、純粹自動帶入」
-// 的紀錄，來源（錄取名單/已入台名單）被刪掉時才會一起自動刪除；只要
-// 填過雇主、任何一項金額/收取時間或備註，就永遠不會被這個自動清除動作
-// 碰到，避免已經輸入的實際資料因為別的分頁刪一筆紀錄就無聲消失。
-function isBlankBillingRecord(r) {
-  if (r.employerId || r.notes) return false;
+// 這筆請款紀錄是不是還沒被人碰過——只有這種紀錄，來源（錄取名單/已入台
+// 名單）被刪掉時，或跟同一個工人的其他紀錄重複時，才會自動被清掉。
+// 不能用「雇主/金額/收取時間是不是空白」來判斷：雇主ID本來就可能是系統
+// 自動從媒合紀錄查出來帶進去的，不是人填的證據，拿它當「有資料」的依據
+// 會導致自動帶入的紀錄永遠被誤判成「已經有人填過」而清不掉。
+// autoCreated 明確標記這件事：ensureBillingRecord 建立時設成 true，使用者
+// 在這個頁面編輯/按過任何按鈕之後改成 false。沒有 autoCreated 欄位的是
+// 這個功能上線前的舊資料，退回用欄位內容判斷（但一樣不看 employerId）。
+function isEligibleForAutoCleanup(r) {
+  if (r.autoCreated === false) return false;
+  if (r.autoCreated === true) return true;
+  if (r.notes) return false;
   return FEE_ITEMS.every((f) => !r[f.amountKey] && !r[f.dateKey]);
 }
 
@@ -78,8 +84,9 @@ export default function MonthlyBillingPage() {
 
   // 自動帶入：工人只要出現在「錄取名單」或「已入台名單」，這裡就該有一筆
   // 請款紀錄；自動清除：工人兩邊都已經找不到了（表示來源那筆被刪掉了），
-  // 且這筆請款紀錄還是空白的（isBlankBillingRecord），就跟著自動刪除。
-  // 錄取名單本身沒存 workerId，要透過 matchId 查媒合紀錄才能找到工人。
+  // 且這筆請款紀錄還沒被人碰過（isEligibleForAutoCleanup），就跟著自動
+  // 刪除。錄取名單本身沒存 workerId，要透過 matchId 查媒合紀錄才能找到
+  // 工人。
   useEffect(() => {
     if (loading || admittedLoading || arrivedLoading || matchesLoading || !canViewPage) return;
     const admittedEntries = admittedList
@@ -94,17 +101,16 @@ export default function MonthlyBillingPage() {
     [...admittedEntries, ...arrivedEntries].forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
 
     rows.forEach((r) => {
-      if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isBlankBillingRecord(r)) {
+      if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isEligibleForAutoCleanup(r)) {
         remove(r.id);
       }
     });
 
-    // 修 ensureBillingRecord 改用固定文件 ID 之前，舊版「先查詢有沒有、
-    // 沒有才新增」的寫法在短時間內被連續呼叫兩次時，可能已經對同一個工人
-    // 各自新增過一筆，變成同一個工人出現兩筆重複的空白紀錄——這裡一次性
-    // 清掉：同一個工人若有多筆，優先留下已經填過資料的那筆（沒有就留第
-    // 一筆），其餘「還是空白」的重複紀錄自動刪除（已經填過資料的重複紀錄
-    // 不會被刪，留著讓使用者自己確認要合併哪一筆）。
+    // 同一個工人如果現在還留著多筆（例如修 ensureBillingRecord 改用固定
+    // 文件 ID 之前，舊版「先查詢有沒有、沒有才新增」的寫法在短時間內被
+    // 連續呼叫兩次時各自新增過一筆），這裡一次性清掉：優先留下「已經被
+    // 人碰過」的那筆（沒有就留第一筆），其餘還沒被人碰過的重複紀錄自動
+    // 刪除。
     const byWorker = new Map();
     rows.forEach((r) => {
       if (!r.workerId) return;
@@ -113,8 +119,8 @@ export default function MonthlyBillingPage() {
     });
     byWorker.forEach((list) => {
       if (list.length <= 1) return;
-      const keep = list.find((r) => !isBlankBillingRecord(r)) || list[0];
-      list.forEach((r) => { if (r.id !== keep.id && isBlankBillingRecord(r)) remove(r.id); });
+      const keep = list.find((r) => !isEligibleForAutoCleanup(r)) || list[0];
+      list.forEach((r) => { if (r.id !== keep.id && isEligibleForAutoCleanup(r)) remove(r.id); });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, admittedLoading, arrivedLoading, matchesLoading, canViewPage, admittedList, arrivedList, matches, rows]);
@@ -144,9 +150,9 @@ export default function MonthlyBillingPage() {
   async function handleSave(data) {
     if (data.id) {
       const { id, ...rest } = data;
-      await update(id, rest);
+      await update(id, { ...rest, autoCreated: false });
     } else {
-      await add(data);
+      await add({ ...data, autoCreated: false });
     }
     setEditing(null);
   }
@@ -188,8 +194,8 @@ export default function MonthlyBillingPage() {
                                   <span>{r[c.key] || '未收取'}</span>
                                   {canEditPage && (
                                     r[c.key]
-                                      ? <button onClick={() => update(r.id, { [c.key]: '' })}>清除</button>
-                                      : <button onClick={() => update(r.id, { [c.key]: new Date().toISOString().slice(0, 10) })}>確認收取</button>
+                                      ? <button onClick={() => update(r.id, { [c.key]: '', autoCreated: false })}>清除</button>
+                                      : <button onClick={() => update(r.id, { [c.key]: new Date().toISOString().slice(0, 10), autoCreated: false })}>確認收取</button>
                                   )}
                                 </div>
                               </td>
@@ -201,7 +207,7 @@ export default function MonthlyBillingPage() {
                           <td className="row-actions">
                             <button onClick={() => setEditing(r)}>編輯</button>
                             <button className="danger" onClick={() => remove(r.id)}>刪除</button>
-                            <button onClick={() => update(r.id, { confirmedClosed: true })}>結案</button>
+                            <button onClick={() => update(r.id, { confirmedClosed: true, autoCreated: false })}>結案</button>
                           </td>
                         )}
                       </tr>
