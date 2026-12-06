@@ -298,7 +298,10 @@ export const SYSTEMS = {
   },
   yujian: {
     label: '外勞仲介管理系統',
-    roles: ['系統管理員', '主管', '業務人員', '行政人員'],
+    // 新增「會計人員」角色：只能編輯「安置人員請款」這個會計專用頁面，其他
+    // 分頁預設都是 'none'（下面每個模組明確列出，跟其他角色一致）；只有
+    // 儀表板、安置中名單給 'view'，方便會計對照是哪些工人要請款。
+    roles: ['系統管理員', '主管', '業務人員', '行政人員', '會計人員'],
     // 媒合紀錄/二面進度/錄取名單/安置中名單、日常支出申請/郵資費用紀錄，
     // 原本各自掛在 'matching'/'applicationForms' 共用權限下，現在改成每個
     // 分頁各自独立設定權限（側邊欄的分組標題改用 Layout.jsx 的 GROUP_SECTIONS
@@ -319,25 +322,27 @@ export const SYSTEMS = {
       meetings: '會議記錄',
       dailyExpenseApplication: '日常支出申請',
       postageFee: '郵資費用紀錄',
+      placementBilling: '安置人員請款',
       users: '使用人員',
     },
     defaultPermissions: {
-      dashboard: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'view' },
-      workers: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit' },
-      employers: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit' },
-      matches: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      secondInterview: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      admitted: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      placementList: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      applicationProgress: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'edit' },
-      expectedArrival: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'edit' },
-      arrivedList: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'edit' },
-      arrivedSummary: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'edit' },
-      closedCases: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      meetings: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view' },
-      dailyExpenseApplication: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit' },
-      postageFee: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit' },
-      users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none', 行政人員: 'none' },
+      dashboard: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'view', 會計人員: 'view' },
+      workers: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit', 會計人員: 'none' },
+      employers: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit', 會計人員: 'none' },
+      matches: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'none' },
+      secondInterview: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'none' },
+      admitted: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'none' },
+      placementList: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'view' },
+      applicationProgress: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'edit', 會計人員: 'none' },
+      expectedArrival: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'edit', 會計人員: 'none' },
+      arrivedList: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'edit', 會計人員: 'none' },
+      arrivedSummary: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view', 行政人員: 'edit', 會計人員: 'none' },
+      closedCases: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'none' },
+      meetings: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'view', 會計人員: 'none' },
+      dailyExpenseApplication: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit', 會計人員: 'none' },
+      postageFee: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit', 會計人員: 'none' },
+      placementBilling: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'none', 會計人員: 'edit' },
+      users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none', 行政人員: 'none', 會計人員: 'none' },
     },
   },
   // 元凱移工事業部：獨立的越南外勞仲介引進系統，跟 yujian（看護/家事人員）
