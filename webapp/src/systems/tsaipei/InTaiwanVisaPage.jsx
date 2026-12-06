@@ -100,21 +100,24 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
       <table>
         <thead><tr><th>學生</th><th>語言等級</th>{FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}{canEditPage && <th></th>}</tr></thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td>{studentName(r.studentId)}</td>
-              <td>{studentLangLevel(r.studentId)}</td>
-              {FIELDS.map((f) => <td key={f.key}>{r[f.key] || '—'}</td>)}
-              {canEditPage && (
-                <td>
-                  <div className="row-actions">
-                    <button onClick={() => onEdit(r)}>編輯</button>
-                    <button className="danger" onClick={() => onRemove(r.id)}>刪除</button>
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
+          {rows.map((r) => {
+            const lang = studentLangLevel(r.studentId);
+            return (
+              <tr key={r.id}>
+                <td>{studentName(r.studentId)}</td>
+                <td>{lang.label ? <span className={`tag ${lang.cls}`}>{lang.label}</span> : '—'}</td>
+                {FIELDS.map((f) => <td key={f.key}>{r[f.key] || '—'}</td>)}
+                {canEditPage && (
+                  <td>
+                    <div className="row-actions">
+                      <button onClick={() => onEdit(r)}>編輯</button>
+                      <button className="danger" onClick={() => onRemove(r.id)}>刪除</button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
           {rows.length === 0 && <tr><td colSpan={FIELDS.length + 1 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
@@ -138,10 +141,14 @@ export default function InTaiwanVisaPage() {
   const ctx = { matches, admittedList, positions };
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   // 語言等級取自「學生資料」的語言能力證明類別+等級(例如「華語 B1」)，
-  // 不另外在這裡重複維護一份——學生資料改了，這裡自動跟著變。
+  // 不另外在這裡重複維護一份——學生資料改了，這裡自動跟著變。A1(含)以下
+  // 標黃色提醒要注意，A2(含)以上標淺綠色。
   const studentLangLevel = (id) => {
     const s = students.find((x) => x.id === id);
-    return [s?.langProofType, s?.langProofLevel].filter(Boolean).join(' ') || '—';
+    const level = s?.langProofLevel || '';
+    const label = [s?.langProofType, level].filter(Boolean).join(' ');
+    const cls = level === 'A1' ? 'tag-amber' : (level === 'A2' || level === 'B1') ? 'tag-green' : '';
+    return { label, cls };
   };
   const searchQuery = q.trim().toLowerCase();
   const visible = rows.filter((r) => !searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery));
