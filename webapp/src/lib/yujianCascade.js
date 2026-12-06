@@ -15,6 +15,16 @@ export async function ensurePlacementRecord(workerId) {
   await addDoc(collection(db, 'yujian_placementList'), { workerId, status: '安置中' });
 }
 
+// 請款紀錄（yujian_placementBilling）依工人去重建立——請款紀錄頁面自己的
+// useEffect 會依「錄取名單」「已入台名單」目前還存在哪些工人，呼叫這個
+// 函式補上缺的，每個工人只會有一筆。
+export async function ensureBillingRecord(workerId, employerId) {
+  if (!workerId) return;
+  const existing = await getDocs(query(collection(db, 'yujian_placementBilling'), where('workerId', '==', workerId)));
+  if (!existing.empty) return;
+  await addDoc(collection(db, 'yujian_placementBilling'), { workerId, employerId: employerId || '' });
+}
+
 // 錄取名單狀態變成「確認錄取」時自動建立申辦進度追蹤案件（以媒合紀錄為
 // 單位），比照境外實習生系統。媒合紀錄/錄取名單兩個分頁都會呼叫這個函式，
 // 確保不管從哪邊觸發，最後都會建立同一筆進度追蹤案件（依 matchId 去重）。
