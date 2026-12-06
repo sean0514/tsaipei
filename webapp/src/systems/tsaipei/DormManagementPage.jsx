@@ -156,6 +156,40 @@ export default function DormManagementPage() {
     }
   }
 
+  // 補齊舊住宿紀錄的出租期間：正常情況下「住宿安排」頁面存檔時就會同步
+  // 寫入對應電動車的出租期間，但這個同步只在那筆住宿紀錄被重新存檔時
+  // 才會觸發——這個功能上線之前就已經存在、後來沒再被編輯過的舊住宿
+  // 紀錄，電動車那邊就不會有對應的出租期間。這個按鈕依目前所有住宿紀錄
+  // 勾選「是否借用電動車」的狀態，重新整理每輛車的出租期間清單：保留
+  // 沒有綁定住宿紀錄的手動新增段，依 housingRecordId 比對同步/新增/移除
+  // 對應那些段，不會動到手動新增的其他段。
+  async function handleResyncRentalPeriods() {
+    if (!window.confirm('依目前「住宿安排」勾選電動車的紀錄，重新整理所有電動車的出租期間(只補齊/更新跟住宿紀錄綁定的段，不會動到手動新增的其他段)，確定要執行嗎？')) return;
+    try {
+      let changedCount = 0;
+      for (const v of vehicles) {
+        const existing = parseRentalPeriods(v.rentalPeriods);
+        const manual = existing.filter((p) => !p.housingRecordId);
+        const synced = housingRecords
+          .filter((h) => h.hasElectricVehicle && h.electricVehicleId === v.id)
+          .map((h) => ({
+            housingRecordId: h.id,
+            start: h.electricVehicleStartDate || '',
+            end: h.electricVehicleEndDate || '',
+            monthlyRent: Number(h.electricVehicleMonthlyFee) || 0,
+          }));
+        const next = [...manual, ...synced];
+        if (JSON.stringify(next) !== JSON.stringify(existing)) {
+          await updateVehicle(v.id, { rentalPeriods: JSON.stringify(next) });
+          changedCount += 1;
+        }
+      }
+      alert(changedCount > 0 ? `已重新同步 ${changedCount} 輛車的出租期間。` : '所有電動車的出租期間本來就是最新的，不需要更新。');
+    } catch (err) {
+      alert(`同步失敗：${err.message || err}`);
+    }
+  }
+
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   const today = new Date().toISOString().slice(0, 10);
   function residentsOf(dormName) {
@@ -284,10 +318,11 @@ export default function DormManagementPage() {
         <div className="page-header" style={{ marginBottom: 12 }}>
           <div>
             <h3 style={{ marginTop: 0 }}>電動車管理</h3>
-            <div className="page-desc">產值差額＝每月租金(累計，依每段出租期間實際經過天數換算，未結束的段只算到今天)－購買金額；「住宿安排」頁面勾選「是否借用電動車」會自動同步寫入對應那段出租期間{!canEditPage && '（唯讀）'}</div>
+            <div className="page-desc">產值差額＝每月租金(累計，依每段出租期間實際經過天數換算，未結束的段只算到今天)－購買金額；「住宿安排」頁面勾選「是否借用電動車」會自動同步寫入對應那段出租期間；如果是這個功能上線前就存在、後來沒再被編輯過的舊住宿紀錄，可以按「重新同步出租期間」一次補齊{!canEditPage && '（唯讀）'}</div>
           </div>
           <div className="row-actions">
             {canEditPage && <button className="primary" onClick={() => setVehicleEditing({})}>+ 新增電動車</button>}
+            {canEditPage && <button onClick={handleResyncRentalPeriods}>重新同步出租期間</button>}
             <ImportExportButtons rows={vehicles} onExport={handleExportVehicles} onImport={handleImportVehicles} canEdit={canEditPage} />
           </div>
         </div>
