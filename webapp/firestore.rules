@@ -1172,21 +1172,23 @@ service cloud.firestore {
     }
     function yjDefaultLevel(module, role) {
       return {
-        'dashboard': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'view'},
-        'workers': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit'},
-        'employers': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit'},
-        'matches': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'secondInterview': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'admitted': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'placementList': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'applicationProgress': {'系統管理員':'edit','主管':'edit','業務人員':'none','行政人員':'edit'},
-        'arrivedList': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'edit'},
-        'arrivedSummary': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'edit'},
-        'closedCases': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'meetings': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view'},
-        'dailyExpenseApplication': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit'},
-        'postageFee': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit'},
-        'users': {'系統管理員':'edit','主管':'view','業務人員':'none','行政人員':'none'},
+        'dashboard': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'view','會計人員':'view'},
+        'workers': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit','會計人員':'none'},
+        'employers': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit','會計人員':'none'},
+        'matches': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'none'},
+        'secondInterview': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'none'},
+        'admitted': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'none'},
+        'placementList': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'view'},
+        'applicationProgress': {'系統管理員':'edit','主管':'edit','業務人員':'none','行政人員':'edit','會計人員':'none'},
+        'arrivedList': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'edit','會計人員':'none'},
+        'arrivedSummary': {'系統管理員':'edit','主管':'edit','業務人員':'view','行政人員':'edit','會計人員':'none'},
+        'closedCases': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'none'},
+        'meetings': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'view','會計人員':'none'},
+        'dailyExpenseApplication': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit','會計人員':'none'},
+        'postageFee': {'系統管理員':'edit','主管':'edit','業務人員':'edit','行政人員':'edit','會計人員':'none'},
+        'placementFeeBilling': {'系統管理員':'edit','主管':'edit','業務人員':'none','行政人員':'none','會計人員':'edit'},
+        'monthlyBilling': {'系統管理員':'edit','主管':'edit','業務人員':'none','行政人員':'none','會計人員':'edit'},
+        'users': {'系統管理員':'edit','主管':'view','業務人員':'none','行政人員':'none','會計人員':'none'},
       }[module][role];
     }
     function yjCanEdit(module) {
@@ -1233,10 +1235,13 @@ service cloud.firestore {
     // 放行 workers。
     // 申辦進度追蹤／已入台名單案件的進度狀態變「轉出中」時也會自動在這裡
     // 建立一筆安置紀錄，所以 create 也放行 applicationProgress、arrivedList。
+    // 「安置人員請款」頁面會對這個 collection 寫入收款紀錄/結案狀態
+    // （depositPayments/depositFeeClosed），所以 update 也放行
+    // placementFeeBilling。
     match /yujian_placementList/{docId} {
       allow read: if yjIsMember();
       allow create: if yjCanEdit('placementList') || yjCanEdit('workers') || yjCanEdit('applicationProgress') || yjCanEdit('arrivedList');
-      allow update: if yjCanEdit('placementList');
+      allow update: if yjCanEdit('placementList') || yjCanEdit('placementFeeBilling');
       allow delete: if yjCanEdit('placementList') || yjCanEdit('workers');
     }
     // 媒合紀錄狀態變「已媒合」會自動建立二面進度，所以 create 也放行 matches。
@@ -1283,6 +1288,13 @@ service cloud.firestore {
     match /yujian_postageFeeRecords/{docId} {
       allow read: if yjIsMember();
       allow write: if yjCanEdit('postageFee');
+    }
+    // 請款紀錄：開啟分頁時會自動依錄取名單/已入台名單補上缺的紀錄、清掉
+    // 已經沒有來源且還是空白的紀錄，所以 create/delete 這兩個自動連動
+    // 動作也要放行。
+    match /yujian_placementBilling/{docId} {
+      allow read: if yjIsMember();
+      allow write: if yjCanEdit('monthlyBilling');
     }
 
     // ---------------- 元凱移工事業部 (laborAgency) ----------------

@@ -27,6 +27,15 @@ export function t(text, lang) {
   return text;
 }
 
+// 學生國籍→語言代碼：給「依學生國籍自動挑語言」的雙語文件/頁面共用
+// (學生請款單、每月訪視紀錄線上填寫頁)，跟上面 useLanguage/t() 的「使用者
+// 手動切換介面語言」是不同用途，所以沒有菲律賓('tl')字典——這裡才需要
+// 菲律賓，因為是跟著學生國籍走，不是跟著系統(vietnam/indonesia)走。
+export const NATIONALITY_LANG = { 越南: 'vi', 印尼: 'id', 菲律賓: 'tl' };
+export function langForNationality(nationality) {
+  return NATIONALITY_LANG[(nationality || '').trim()] || null;
+}
+
 // 越南文翻譯字典：目前涵蓋側邊欄選單名稱 + 跨頁共用的按鈕/欄位標籤。
 // 頁面專屬的欄位標籤隨每個分頁複製進度陸續補上。
 const VI = {

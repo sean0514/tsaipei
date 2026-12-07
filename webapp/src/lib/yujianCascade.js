@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDocs, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // 案件（申辦進度追蹤／已入台名單）的進度狀態，或轉出/離境紀錄清單裡任一筆
@@ -13,6 +13,25 @@ export async function ensurePlacementRecord(workerId) {
   const existing = await getDocs(query(collection(db, 'yujian_placementList'), where('workerId', '==', workerId)));
   if (!existing.empty) return;
   await addDoc(collection(db, 'yujian_placementList'), { workerId, status: '安置中' });
+}
+
+// 請款紀錄（yujian_placementBilling）依工人去重建立——請款紀錄頁面自己的
+// useEffect 會依「錄取名單」「已入台名單」目前還存在哪些工人，呼叫這個
+// 函式補上缺的。文件 ID 直接用 workerId（不是自動產生的亂數 ID），這樣
+// 同一個工人不管同時被呼叫幾次都只會對到同一份文件，不會像「先查詢有沒有、
+// 沒有才新增」那種寫法一樣，在兩次呼叫的查詢都還沒看到對方寫入結果時，
+// 各自以為「還沒有」而各自新增一筆，變成同一個工人出現兩筆重複的空白
+// 請款紀錄。
+// autoCreated: true 標記「這筆是系統自動帶入的，還沒有人碰過」——雇主ID
+// 這類欄位本來就可能是系統自動查出來帶進去的，不能當成「有人填過資料」
+// 的證據，所以用這個獨立旗標，不要靠猜欄位內容。使用者在請款紀錄頁面
+// 編輯/按過任何按鈕之後，頁面那邊會把這個旗標改成 false。
+export async function ensureBillingRecord(workerId, employerId) {
+  if (!workerId) return;
+  const ref = doc(db, 'yujian_placementBilling', workerId);
+  const snap = await getDoc(ref);
+  if (snap.exists()) return;
+  await setDoc(ref, { workerId, employerId: employerId || '', autoCreated: true });
 }
 
 // 錄取名單狀態變成「確認錄取」時自動建立申辦進度追蹤案件（以媒合紀錄為
