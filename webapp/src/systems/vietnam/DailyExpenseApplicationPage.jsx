@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -88,7 +88,7 @@ const CSV_FIELDS = [
 async function syncToTsaipei(payload, students) {
   const student = students.find((s) => s.id === payload.studentId);
   const tsaipeiStudentId = tsaipeiIdOf(student) || '';
-  await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), {
+  const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), {
     type: payload.type || '支出',
     applicant: payload.applicant || '',
     billToCompany: NOT_BILLABLE,
@@ -103,6 +103,7 @@ async function syncToTsaipei(payload, students) {
     notes: payload.notes || '',
     status: '待審核',
   });
+  return ref.id;
 }
 
 export default function DailyExpenseApplicationPage() {
@@ -114,6 +115,7 @@ export default function DailyExpenseApplicationPage() {
   const { rows: students } = useCollection('vietnam_students');
   const { rows: matches } = useCollection('vietnam_matches');
   const { rows: dormitories } = useCollection('vietnam_dormitories');
+  const { rows: tsaipeiRows } = useCollection('tsaipei_dailyExpenseApplications');
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('全部');
@@ -157,9 +159,12 @@ export default function DailyExpenseApplicationPage() {
         // 不會寫回 state），Firestore 的 addDoc 不接受 undefined 欄位值，
         // 要在存檔前統一補成空字串。
         Object.keys(payload).forEach((k) => { if (payload[k] === undefined) payload[k] = ''; });
-        await add(payload);
+        const ref = await add(payload);
         if (payload.billToCompany === JUNYU_COMPANY) {
-          await syncToTsaipei(payload, students);
+          const tsaipeiId = await syncToTsaipei(payload, students);
+          // 記住對應的境外生系統紀錄 id，之後靠這個 id 自動比對、單向帶回
+          // 境外生系統那邊的審核狀態（見下面的 useEffect）。
+          await update(ref.id, { syncedTsaipeiExpenseId: tsaipeiId });
         }
       }
       setEditing(null);
@@ -167,6 +172,23 @@ export default function DailyExpenseApplicationPage() {
       alert(`${t('存檔失敗', lang)}：${err.message || err}`);
     }
   }
+
+  // 建立時選「鈞羽有限公司」同步出去的紀錄，境外生系統那邊之後的審核/
+  // 退回/匯款狀態單向帶回來這裡（不會反過來把這裡的狀態推過去），省得
+  // 越南端的人要登入兩邊分別點狀態；一旦這裡的狀態被手動改過（跟境外生
+  // 那邊的最新狀態不一樣），境外生那邊的狀態一變就會蓋過來，所以兩邊的
+  // 狀態请以境外生系統那筆為準，越南這邊不用再手動調整。
+  useEffect(() => {
+    if (!canEditPage) return;
+    rows.forEach((r) => {
+      if (!r.syncedTsaipeiExpenseId) return;
+      const src = tsaipeiRows.find((tr) => tr.id === r.syncedTsaipeiExpenseId);
+      if (src && src.status && src.status !== r.status) {
+        update(r.id, { status: src.status });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, tsaipeiRows]);
 
   function handleDuplicate(r) {
     const { id, status, ...rest } = r;
@@ -178,7 +200,7 @@ export default function DailyExpenseApplicationPage() {
       <div className="page-header">
         <div>
           <h2>{t('日常支出申請', lang)}</h2>
-          <div className="page-desc">{t('依待審核／已核准／已匯款／退回分類；須請款(實習單位)選「鈞羽有限公司」存檔時會同步在境外生實習系統建立一筆對應紀錄；類型=支出的申請「是否收到發票」要先勾選(是/否/無發票)才能核准(類型=收入不用勾選)；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）', lang)}{!canEditPage && `（${t('唯讀', lang)}）`}</div>
+          <div className="page-desc">{t('依待審核／已核准／已匯款／退回分類；須請款(實習單位)選「鈞羽有限公司」存檔時會同步在境外生實習系統建立一筆對應紀錄，之後境外生系統那邊的審核狀態會單向自動帶回這裡（不會反過來同步過去，請以境外生系統那筆為準）；類型=支出的申請「是否收到發票」要先勾選(是/否/無發票)才能核准(類型=收入不用勾選)；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）', lang)}{!canEditPage && `（${t('唯讀', lang)}）`}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ {t('新增申請', lang)}</button>}

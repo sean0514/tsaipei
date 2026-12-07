@@ -303,7 +303,7 @@ service cloud.firestore {
     // 的 syncToTsaipei），境外生系統這邊收到後走自己原本的審核流程，不受
     // 越南端後續的影響。
     match /tsaipei_dailyExpenseApplications/{docId} {
-      allow read: if tsIsMember();
+      allow read: if tsIsMember() || vnIsMember();
       allow create: if tsCanEdit('dailyExpenseApplication') || vnCanEdit('dailyExpenseApplication');
       allow update, delete: if tsCanEdit('dailyExpenseApplication') &&
         (!(resource.data.status in ['已核准', '已匯款']) || tsRole() in ['系統管理員', '主管', '會計人員']);
