@@ -297,9 +297,14 @@ service cloud.firestore {
     }
     // 已核准/已匯款之後，只有系統管理員/主管/會計人員能再改這筆申請（改狀態/
     // 編輯/刪除），避免核准過的紀錄被其他角色隨便改掉；新增紀錄不受此限制。
+    // create 額外放行 vnCanEdit('dailyExpenseApplication')：越南系統「日常
+    // 支出申請」選「須請款(實習單位)=鈞羽有限公司」存檔時，會同步在這裡
+    // 建立一筆對應紀錄（見 systems/vietnam/DailyExpenseApplicationPage.jsx
+    // 的 syncToTsaipei），境外生系統這邊收到後走自己原本的審核流程，不受
+    // 越南端後續的影響。
     match /tsaipei_dailyExpenseApplications/{docId} {
       allow read: if tsIsMember();
-      allow create: if tsCanEdit('dailyExpenseApplication');
+      allow create: if tsCanEdit('dailyExpenseApplication') || vnCanEdit('dailyExpenseApplication');
       allow update, delete: if tsCanEdit('dailyExpenseApplication') &&
         (!(resource.data.status in ['已核准', '已匯款']) || tsRole() in ['系統管理員', '主管', '會計人員']);
     }
@@ -558,6 +563,15 @@ service cloud.firestore {
     match /vietnam_scholarships/{docId} {
       allow read: if vnIsMember();
       allow write: if vnCanEdit('scholarships');
+    }
+    // 已核准/已匯款之後，只有系統管理員/主管/會計人員能再改這筆申請（改狀態/
+    // 編輯/刪除），避免核准過的紀錄被其他角色隨便改掉；新增紀錄不受此限制
+    // ——跟 tsaipei_dailyExpenseApplications 同一套規則。
+    match /vietnam_dailyExpenseApplications/{docId} {
+      allow read: if vnIsMember();
+      allow create: if vnCanEdit('dailyExpenseApplication');
+      allow update, delete: if vnCanEdit('dailyExpenseApplication') &&
+        (!(resource.data.status in ['已核准', '已匯款']) || vnRole() in ['系統管理員', '主管', '會計人員']);
     }
     // 學生請款計算：每個學生每個月的已收款/收款日期記錄，其他金額欄位都是
     // 即時計算、不落地儲存。

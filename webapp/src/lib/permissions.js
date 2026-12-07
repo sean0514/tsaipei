@@ -153,6 +153,7 @@ export const SYSTEMS = {
       bonus: '內部獎金計算',
       internalBonusRateSetup: '內部獎金設定',
       scholarships: '獎學金紀錄',
+      dailyExpenseApplication: '日常支出申請',
       users: '使用人員',
     },
     defaultPermissions: {
@@ -189,6 +190,7 @@ export const SYSTEMS = {
       internalBonusRateSetup: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
       bonus: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
       scholarships: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
+      dailyExpenseApplication: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
       users: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
       managerReport: { 系統管理員: 'edit', 主管: 'none', 業務人員: 'none', 服務人員: 'none', 翻譯人員: 'none', 國外供應: 'none', 行政人員: 'none', 會計人員: 'none', 宿管人員: 'none' },
     },

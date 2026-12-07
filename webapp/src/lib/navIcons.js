@@ -97,6 +97,7 @@ export const NAV_ICONS = {
     schoolSetup: '🏫',
     bonus: '◈',
     internalBonusRateSetup: '⚙',
+    dailyExpenseApplication: '🧾',
   },
   indonesia: {
     visaProcessing: '🛂',

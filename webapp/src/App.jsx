@@ -117,6 +117,7 @@ import VietnamStudentSelfPayHousingPage from './systems/vietnam/StudentSelfPayHo
 import VietnamStudentMasterSheetPage from './systems/vietnam/StudentMasterSheetPage';
 import VietnamDormProfitLossPage from './systems/vietnam/DormProfitLossPage';
 import VietnamStudentBillingPage from './systems/vietnam/StudentBillingPage';
+import VietnamDailyExpenseApplicationPage from './systems/vietnam/DailyExpenseApplicationPage';
 import IndonesiaDashboardPage from './systems/indonesia/DashboardPage';
 import IndonesiaStudentsPage from './systems/indonesia/StudentsPage';
 import IndonesiaResumeLinksPage from './systems/indonesia/ResumeLinksPage';
@@ -325,6 +326,7 @@ const PAGES = {
     studentMasterSheet: VietnamStudentMasterSheetPage,
     dormProfitLoss: VietnamDormProfitLossPage,
     studentBilling: VietnamStudentBillingPage,
+    dailyExpenseApplication: VietnamDailyExpenseApplicationPage,
     users: UsersPage,
   },
   // 印尼實習生系統：複製越南系統(vietnam)架構（對照 Layout.jsx 的 IMPLEMENTED_MODULES.indonesia）。
