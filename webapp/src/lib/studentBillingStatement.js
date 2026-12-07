@@ -5,7 +5,9 @@
 //
 // 中文之外再加學生國籍對應的語言(越南/印尼/菲律賓)，讓學生自己也看得懂
 // 請款單內容；其餘國籍(或沒填國籍)只顯示中文，不會因為缺翻譯而出錯。
-const NATIONALITY_LANG = { 越南: 'vi', 印尼: 'id', 菲律賓: 'tl' };
+// 國籍→語言代碼共用 lib/i18n.js 的 langForNationality，跟每月訪視紀錄線上
+// 填寫頁同一套對照表，不會兩邊各自維護卻改到不一致。
+import { langForNationality } from './i18n';
 
 const TRANSLATIONS = {
   vi: {
@@ -77,7 +79,8 @@ const TRANSLATIONS = {
 };
 
 function langFor(nationality) {
-  return TRANSLATIONS[NATIONALITY_LANG[(nationality || '').trim()]] ? NATIONALITY_LANG[(nationality || '').trim()] : null;
+  const lang = langForNationality(nationality);
+  return lang && TRANSLATIONS[lang] ? lang : null;
 }
 
 // 中文一行，下面再疊一行翻譯(沒有對應語言就只顯示中文)——跟
