@@ -63,6 +63,7 @@ function daysBetween(dateStr, today) {
 export default function CustomerServicePendingPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditArrival = computeCanEdit(system, 'expectedArrival', role, overrides);
+  const canEditVisa = computeCanEdit(system, 'inTaiwanVisa', role, overrides);
   const canEditBankAccount = computeCanEdit(system, 'bankAccountProgress', role, overrides);
   const { rows: students } = useCollection('tsaipei_students');
   const { rows: matches } = useCollection('tsaipei_matches');
@@ -95,6 +96,22 @@ export default function CustomerServicePendingPage() {
     }
   });
   pendingArrivals.sort((a, b) => b.date.localeCompare(a.date));
+
+  // 在台換發簽證：換發日期前1個月內(含已過期還沒完成的)、還沒按「已完成」
+  // 的，跟上面預計入台/離台同一套±30天判斷；完成狀態存在在台簽證追蹤
+  // 同一筆紀錄的 visaRenewalDone/visaRenewalDone2，這裡勾完成後，「在台
+  // 簽證追蹤」頁面對應欄位會顯示綠色，未完成顯示黃色。
+  const pendingVisaRenewals = [];
+  visaRecords.forEach((v) => {
+    const dates = [
+      v.visaRenewalDate && { date: v.visaRenewalDate, label: '在台換發簽證', doneField: 'visaRenewalDone', done: v.visaRenewalDone },
+      v.visaRenewalDate2 && { date: v.visaRenewalDate2, label: '在台換發簽證2', doneField: 'visaRenewalDone2', done: v.visaRenewalDone2 },
+    ].filter(Boolean);
+    dates.forEach((d) => {
+      if (!d.done && daysBetween(d.date, today) <= 30) pendingVisaRenewals.push({ v, ...d });
+    });
+  });
+  pendingVisaRenewals.sort((a, b) => a.date.localeCompare(b.date));
 
   // 開戶進度追蹤：已入台、還沒按「確認完成」、且還沒勾「銀行帳戶」的，跟
   // BankAccountProgressPage 的「未開戶」同一套邏輯；依入台日期新到舊排序，
@@ -154,7 +171,7 @@ export default function CustomerServicePendingPage() {
       <div className="page-header">
         <div>
           <h2>客服未完成事項</h2>
-          <div className="page-desc">彙整預計入台/離台（未勾已體檢/已送工）、開戶進度追蹤（未勾銀行帳戶）、住宿安排（未安排）、宿舍管理（本月未填其他費用）的名單，入台/離台的已體檢/已送工、宿舍管理的其他費用可以直接在這裡填寫，其餘編輯請到原本的分頁操作</div>
+          <div className="page-desc">彙整預計入台/離台（未勾已體檢/已送工）、在台換發簽證（換發日期前1個月內且未勾已完成）、開戶進度追蹤（未勾銀行帳戶）、住宿安排（未安排）、宿舍管理（本月未填其他費用）的名單，入台/離台的已體檢/已送工、在台換發簽證的已完成、宿舍管理的其他費用可以直接在這裡填寫，其餘編輯請到原本的分頁操作；在台換發簽證勾選已完成後，「在台簽證追蹤」頁面對應欄位會顯示綠色，未完成顯示黃色</div>
         </div>
       </div>
       {loading ? <p className="muted">載入中…</p> : (
@@ -185,6 +202,32 @@ export default function CustomerServicePendingPage() {
                       </tr>
                     ))}
                     {pendingArrivals.length === 0 && <tr><td colSpan={6} className="muted">目前沒有未完成的項目。</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 style={{ margin: '0 0 12px' }}>在台換發簽證 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>共 {pendingVisaRenewals.length} 筆</span></h3>
+            <div className="card">
+              <div className="table-wrap sticky-header">
+                <table>
+                  <thead><tr><th>學生</th><th>客戶</th><th>換發日期</th><th>項目</th><th>已完成</th></tr></thead>
+                  <tbody>
+                    {pendingVisaRenewals.map(({ v, date, label, doneField, done }) => (
+                      <tr key={`${v.id}-${doneField}`}>
+                        <td>{studentFullLabel(studentById(v.studentId))}</td>
+                        <td>{studentCompanyLabel(v.studentId, ctx)}</td>
+                        <td>{date}</td>
+                        <td>{label}</td>
+                        <td>
+                          {canEditVisa ? (
+                            <input type="checkbox" checked={!!done} onChange={(e) => toggleArrival(v.id, doneField, e.target.checked)} />
+                          ) : (done ? '是' : '否')}
+                        </td>
+                      </tr>
+                    ))}
+                    {pendingVisaRenewals.length === 0 && <tr><td colSpan={5} className="muted">目前沒有未完成的項目。</td></tr>}
                   </tbody>
                 </table>
               </div>
