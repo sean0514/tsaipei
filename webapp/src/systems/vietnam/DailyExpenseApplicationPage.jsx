@@ -148,9 +148,15 @@ export default function DailyExpenseApplicationPage() {
     try {
       if (data.id) {
         const { id, ...rest } = data;
+        Object.keys(rest).forEach((k) => { if (rest[k] === undefined) rest[k] = ''; });
         await update(id, rest);
       } else {
         const payload = { status: '待審核', currency: CURRENCIES[0], type: '支出', ...data };
+        // 未操作過的下拉選單（例如使用者沒點「學生姓名」）在 form state 裡
+        // 會停留在 undefined（value={form.x || ''} 只是顯示用的 fallback，
+        // 不會寫回 state），Firestore 的 addDoc 不接受 undefined 欄位值，
+        // 要在存檔前統一補成空字串。
+        Object.keys(payload).forEach((k) => { if (payload[k] === undefined) payload[k] = ''; });
         await add(payload);
         if (payload.billToCompany === JUNYU_COMPANY) {
           await syncToTsaipei(payload, students);
