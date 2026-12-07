@@ -97,10 +97,10 @@ export default function CustomerServicePendingPage() {
   });
   pendingArrivals.sort((a, b) => b.date.localeCompare(a.date));
 
-  // 在台換發簽證：換發日期前1個月內(含已過期還沒完成的)、還沒按「已完成」
-  // 的，跟上面預計入台/離台同一套±30天判斷；完成狀態存在在台簽證追蹤
-  // 同一筆紀錄的 visaRenewalDone/visaRenewalDone2，這裡勾完成後，「在台
-  // 簽證追蹤」頁面對應欄位會顯示綠色，未完成顯示黃色。
+  // 在台換發簽證：換發日期前90天內(含已過期還沒完成的)、還沒按「已完成」
+  // 的；完成狀態存在在台簽證追蹤同一筆紀錄的
+  // visaRenewalDone/visaRenewalDone2，這裡勾完成後，「在台簽證追蹤」頁面
+  // 對應欄位會顯示綠色，未完成顯示黃色。
   const pendingVisaRenewals = [];
   visaRecords.forEach((v) => {
     const dates = [
@@ -108,7 +108,7 @@ export default function CustomerServicePendingPage() {
       v.visaRenewalDate2 && { date: v.visaRenewalDate2, label: '在台換發簽證2', doneField: 'visaRenewalDone2', done: v.visaRenewalDone2 },
     ].filter(Boolean);
     dates.forEach((d) => {
-      if (!d.done && daysBetween(d.date, today) <= 30) pendingVisaRenewals.push({ v, ...d });
+      if (!d.done && daysBetween(d.date, today) <= 90) pendingVisaRenewals.push({ v, ...d });
     });
   });
   pendingVisaRenewals.sort((a, b) => a.date.localeCompare(b.date));
@@ -171,7 +171,7 @@ export default function CustomerServicePendingPage() {
       <div className="page-header">
         <div>
           <h2>客服未完成事項</h2>
-          <div className="page-desc">彙整預計入台/離台（未勾已體檢/已送工）、在台換發簽證（換發日期前1個月內且未勾已完成）、開戶進度追蹤（未勾銀行帳戶）、住宿安排（未安排）、宿舍管理（本月未填其他費用）的名單，入台/離台的已體檢/已送工、在台換發簽證的已完成、宿舍管理的其他費用可以直接在這裡填寫，其餘編輯請到原本的分頁操作；在台換發簽證勾選已完成後，「在台簽證追蹤」頁面對應欄位會顯示綠色，未完成顯示黃色</div>
+          <div className="page-desc">彙整預計入台/離台（未勾已體檢/已送工）、在台換發簽證（換發日期前90天內且未勾已完成）、開戶進度追蹤（未勾銀行帳戶）、住宿安排（未安排）、宿舍管理（本月未填其他費用）的名單，入台/離台的已體檢/已送工、在台換發簽證的已完成、宿舍管理的其他費用可以直接在這裡填寫，其餘編輯請到原本的分頁操作；在台換發簽證勾選已完成後，「在台簽證追蹤」頁面對應欄位會顯示綠色，未完成顯示黃色</div>
         </div>
       </div>
       {loading ? <p className="muted">載入中…</p> : (
