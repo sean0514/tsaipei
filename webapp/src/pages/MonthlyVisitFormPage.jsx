@@ -4,9 +4,23 @@ import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   WORK_ITEMS, WORK_RATING_OPTIONS, LIFE_ITEMS, LIFE_RATING_OPTIONS,
-  blankRatings, blankNotes, visitRecordDocId,
+  blankRatings, blankNotes, visitRecordDocId, tVisit,
 } from '../lib/monthlyVisitRecord';
+import { langForNationality } from '../lib/i18n';
 import SignaturePad from '../components/SignaturePad';
+
+// 中文下面疊一行翻譯(依學生國籍，跟學生請款單同一套雙語呈現原則)，查不到
+// 翻譯(國籍沒對應語言、或還沒載入到學生國籍)就只顯示中文，不會空白。
+function Bi({ zh, lang }) {
+  const translated = tVisit(zh, lang);
+  if (!translated) return zh;
+  return (
+    <>
+      {zh}
+      <div className="muted" style={{ fontSize: 12, fontStyle: 'italic', fontWeight: 400 }}>{translated}</div>
+    </>
+  );
+}
 
 // 公開的「每月訪視紀錄」線上填寫頁面（/apply/visitRecord/:studentId/:month/:role），
 // 不需要登入，從在台關懷紀錄頁面的「取得填寫連結」按鈕產生。role=student
@@ -21,15 +35,15 @@ import SignaturePad from '../components/SignaturePad';
 // 所以連結要一對一傳送，不要公開張貼。
 const ROLE_LABELS = { student: '學生', manager: '企業主管' };
 
-function RatingSection({ items, options, values, notes, onRate, onNote }) {
+function RatingSection({ items, options, values, notes, onRate, onNote, lang }) {
   return (
     <div className="table-wrap" style={{ marginBottom: 12 }}>
       <table>
-        <thead><tr><th>項目</th>{options.map((o) => <th key={o}>{o}</th>)}<th>備註</th></tr></thead>
+        <thead><tr><th><Bi zh="項目" lang={lang} /></th>{options.map((o) => <th key={o}><Bi zh={o} lang={lang} /></th>)}<th><Bi zh="備註" lang={lang} /></th></tr></thead>
         <tbody>
           {items.map((item) => (
             <tr key={item}>
-              <td>{item}</td>
+              <td><Bi zh={item} lang={lang} /></td>
               {options.map((o) => (
                 <td key={o}>
                   <input type="radio" name={`rating-${item}`} checked={values[item] === o} onChange={() => onRate(item, o)} />
@@ -91,6 +105,8 @@ export default function MonthlyVisitFormPage() {
   if (record === undefined) return <div className="content"><p className="muted">載入中…</p></div>;
   if (record === null) return <div className="content"><p>找不到這份訪視紀錄，請確認連結正確，或聯絡窗口重新取得連結。</p></div>;
 
+  const lang = langForNationality(record.nationality);
+
   function setField(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -118,26 +134,26 @@ export default function MonthlyVisitFormPage() {
     <div className="content" style={{ maxWidth: 720, margin: '0 auto' }}>
       <div className="page-header">
         <div>
-          <h2>每月訪視紀錄 · {ROLE_LABELS[role]}填寫</h2>
+          <h2><Bi zh="每月訪視紀錄" lang={lang} /> · {ROLE_LABELS[role]}填寫</h2>
           <div className="page-desc">{record.studentName || '—'}　{month}</div>
         </div>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="form-grid">
-          <label>學生姓名<input value={record.studentName || ''} disabled /></label>
-          <label>國籍<input value={record.nationality || ''} disabled /></label>
-          <label>實習企業<input value={record.company || ''} disabled /></label>
-          <label>實習分店<input value={record.venue || ''} disabled /></label>
-          <label>實習部門<input value={record.department || ''} disabled /></label>
+          <label><Bi zh="學生姓名" lang={lang} /><input value={record.studentName || ''} disabled /></label>
+          <label><Bi zh="國籍" lang={lang} /><input value={record.nationality || ''} disabled /></label>
+          <label><Bi zh="實習企業" lang={lang} /><input value={record.company || ''} disabled /></label>
+          <label><Bi zh="實習分店" lang={lang} /><input value={record.venue || ''} disabled /></label>
+          <label><Bi zh="實習部門" lang={lang} /><input value={record.department || ''} disabled /></label>
         </div>
       </div>
       {saved ? (
-        <p>已送出，謝謝您的填寫！如果還要修改，直接重新整理這個頁面再填一次送出即可。</p>
+        <p><Bi zh="已送出，謝謝您的填寫！如果還要修改，直接重新整理這個頁面再填一次送出即可。" lang={lang} /></p>
       ) : (
         <form onSubmit={handleSubmit}>
           {role === 'student' ? (
             <>
-              <h3>生活適應情況</h3>
+              <h3><Bi zh="生活適應情況" lang={lang} /></h3>
               <RatingSection
                 items={LIFE_ITEMS}
                 options={LIFE_RATING_OPTIONS}
@@ -145,18 +161,19 @@ export default function MonthlyVisitFormPage() {
                 notes={form.lifeNotes}
                 onRate={(item, v) => setRating('lifeRatings', item, v)}
                 onNote={(item, v) => setNote('lifeNotes', item, v)}
+                lang={lang}
               />
-              <label>學生意見<textarea rows={3} value={form.studentComment} onChange={(e) => setField('studentComment', e.target.value)} style={{ width: '100%' }} /></label>
-              <h3>本月學習成果</h3>
-              <label>本月完成之工作內容<textarea rows={2} value={form.monthlyWorkDone} onChange={(e) => setField('monthlyWorkDone', e.target.value)} style={{ width: '100%' }} /></label>
-              <label>本月學習收穫<textarea rows={2} value={form.monthlyLearning} onChange={(e) => setField('monthlyLearning', e.target.value)} style={{ width: '100%' }} /></label>
-              <label>遇到之困難<textarea rows={2} value={form.difficulties} onChange={(e) => setField('difficulties', e.target.value)} style={{ width: '100%' }} /></label>
-              <label>下月學習目標<textarea rows={2} value={form.nextMonthGoals} onChange={(e) => setField('nextMonthGoals', e.target.value)} style={{ width: '100%' }} /></label>
-              <div style={{ marginBottom: 4 }}>簽名</div><SignaturePad value={form.studentSignature} onChange={(v) => setField('studentSignature', v)} />
+              <label><Bi zh="學生意見" lang={lang} /><textarea rows={3} value={form.studentComment} onChange={(e) => setField('studentComment', e.target.value)} style={{ width: '100%' }} /></label>
+              <h3><Bi zh="本月學習成果" lang={lang} /></h3>
+              <label><Bi zh="本月完成之工作內容" lang={lang} /><textarea rows={2} value={form.monthlyWorkDone} onChange={(e) => setField('monthlyWorkDone', e.target.value)} style={{ width: '100%' }} /></label>
+              <label><Bi zh="本月學習收穫" lang={lang} /><textarea rows={2} value={form.monthlyLearning} onChange={(e) => setField('monthlyLearning', e.target.value)} style={{ width: '100%' }} /></label>
+              <label><Bi zh="遇到之困難" lang={lang} /><textarea rows={2} value={form.difficulties} onChange={(e) => setField('difficulties', e.target.value)} style={{ width: '100%' }} /></label>
+              <label><Bi zh="下月學習目標" lang={lang} /><textarea rows={2} value={form.nextMonthGoals} onChange={(e) => setField('nextMonthGoals', e.target.value)} style={{ width: '100%' }} /></label>
+              <div style={{ marginBottom: 4 }}><Bi zh="簽名" lang={lang} /></div><SignaturePad value={form.studentSignature} onChange={(v) => setField('studentSignature', v)} />
             </>
           ) : (
             <>
-              <h3>實習狀況</h3>
+              <h3><Bi zh="實習狀況" lang={lang} /></h3>
               <RatingSection
                 items={WORK_ITEMS}
                 options={WORK_RATING_OPTIONS}
@@ -164,14 +181,15 @@ export default function MonthlyVisitFormPage() {
                 notes={form.workNotes}
                 onRate={(item, v) => setRating('workRatings', item, v)}
                 onNote={(item, v) => setNote('workNotes', item, v)}
+                lang={lang}
               />
-              <label>企業主管意見<textarea rows={3} value={form.managerComment} onChange={(e) => setField('managerComment', e.target.value)} style={{ width: '100%' }} /></label>
-              <div style={{ marginBottom: 4 }}>簽名</div><SignaturePad value={form.managerSignature} onChange={(v) => setField('managerSignature', v)} />
+              <label><Bi zh="企業主管意見" lang={lang} /><textarea rows={3} value={form.managerComment} onChange={(e) => setField('managerComment', e.target.value)} style={{ width: '100%' }} /></label>
+              <div style={{ marginBottom: 4 }}><Bi zh="簽名" lang={lang} /></div><SignaturePad value={form.managerSignature} onChange={(v) => setField('managerSignature', v)} />
             </>
           )}
           {loadError && <p style={{ color: 'var(--danger)' }}>{loadError}</p>}
           <div className="row-actions" style={{ marginTop: 16 }}>
-            <button type="submit" className="primary" disabled={saving}>{saving ? '送出中…' : '送出'}</button>
+            <button type="submit" className="primary" disabled={saving}><Bi zh={saving ? '送出中…' : '送出'} lang={lang} /></button>
           </div>
         </form>
       )}
