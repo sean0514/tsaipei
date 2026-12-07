@@ -8,7 +8,8 @@ function effectiveExitDate(s) {
 // 每一項都是「總數(含已結案/已離台/已完成的)」－「結案」＝「現有」，三欄
 // 用同一套公式，呈現方式統一：
 // - 學生總數：結案＝學生資料勾選「結案」(confirmedClosed)
-// - 已入台實習：總數＝曾經入台過(申辦進度追蹤的入台日期已到)，結案＝其中
+// - 已入台實習：總數＝曾經入台過(申辦進度追蹤的入台日期已到，排除該筆
+//   申辦進度紀錄已結案的，跟申辦進度追蹤頁面本身的清單一致)，結案＝其中
 //   已經離台的(在台簽證追蹤存檔時同步寫回學生資料的離境日期)，現有＝
 //   目前還在實習中
 // - 媒合中／已媒合：依媒合紀錄本身的狀態，結案＝該筆媒合紀錄勾選「結案」
@@ -31,7 +32,11 @@ export default function DashboardPage() {
   const loading = loadingStudents || loadingMatches || loadingProgress || loadingHousing;
   const today = new Date().toISOString().slice(0, 10);
 
-  const arrivedProgress = applicationProgress.filter((r) => r.arrivalDate && r.arrivalDate <= today);
+  // 申辦進度追蹤頁面本身的清單會排除「已結案」(confirmedClosed)的紀錄，
+  // 這裡也要排除，不然已結案、但入台日期還留著的舊紀錄會被多算進「已入台
+  // 實習」的總數(跟 #558 修過的媒合中/已媒合同一種問題)。
+  const openProgress = applicationProgress.filter((r) => !r.confirmedClosed);
+  const arrivedProgress = openProgress.filter((r) => r.arrivalDate && r.arrivalDate <= today);
   const departedProgress = arrivedProgress.filter((r) => {
     const exitDate = effectiveExitDate(students.find((s) => s.id === r.studentId) || {});
     return exitDate && exitDate <= today;
