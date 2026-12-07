@@ -7,7 +7,6 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
 import { hasActiveHousingRecord } from '../../lib/housingRecords';
-import { isDeparted } from '../../lib/visaDates';
 
 async function existsForStudent(collectionName, studentId) {
   const snap = await getDocs(query(collection(db, collectionName), where('studentId', '==', studentId)));
@@ -78,7 +77,7 @@ const FIELDS = [
   { key: 'secondExitDate', label: '第二次離台時間', type: 'date' },
   { key: 'visaRenewalDate2', label: '在台換發簽證2', type: 'date' },
 ];
-const CSV_FIELDS = [{ key: 'id', label: 'ID' }, { key: 'studentId', label: '學生ID' }, ...FIELDS];
+const CSV_FIELDS = [{ key: 'id', label: 'ID' }, { key: 'studentId', label: '學生ID' }, ...FIELDS, { key: 'confirmedDeparture', label: '確認離台' }];
 
 // Ported from studentProjectCompanyKey/matchPositionLabel in apps-script/Index.html.
 function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
@@ -94,14 +93,14 @@ function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
   return [p.projectCode, p.company, m.venue].filter(Boolean).join(' ') || '未指定客戶';
 }
 
-function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, onRemove }) {
+function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, onRemove, onToggleDeparture }) {
   return (
     <div className="table-wrap sticky-header">
       <table>
         <thead>
           <tr>
             <th>學生</th><th>語言等級</th><th>報考時間</th><th>費用</th><th>成績公告時間</th>
-            {FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}{canEditPage && <th></th>}
+            {FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}<th>確認離台</th>{canEditPage && <th></th>}
           </tr>
         </thead>
         <tbody>
@@ -115,6 +114,11 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
                 <td>{lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : ''}</td>
                 <td>{lang.needsExam ? (lang.resultDate || '—') : ''}</td>
                 {FIELDS.map((f) => <td key={f.key}>{r[f.key] || '—'}</td>)}
+                <td>
+                  {canEditPage ? (
+                    <input type="checkbox" checked={!!r.confirmedDeparture} onChange={(e) => onToggleDeparture(r.id, e.target.checked)} />
+                  ) : (r.confirmedDeparture ? '是' : '否')}
+                </td>
                 {canEditPage && (
                   <td>
                     <div className="row-actions">
@@ -126,7 +130,7 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 4 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 5 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
     </div>
@@ -142,6 +146,7 @@ export default function InTaiwanVisaPage() {
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
   const [editing, setEditing] = useState(null);
+  const [showDeparted, setShowDeparted] = useState(false);
   const [q, setQ] = useState('');
   const [backfilling, setBackfilling] = useState(false);
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_inTaiwanVisa', CSV_FIELDS, { entityLabel: '在台簽證追蹤', requiredKeys: ['studentId'], canEdit: canEditPage });
@@ -162,14 +167,13 @@ export default function InTaiwanVisaPage() {
     return { label, cls, needsExam, examDate: s?.langProofExamDate || '', fee: s?.langProofFee || '', resultDate: s?.langProofResultDate || '' };
   };
   const searchQuery = q.trim().toLowerCase();
-  const visible = rows.filter((r) => !searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery));
+  const visible = rows.filter((r) => (showDeparted || r.confirmedDeparture !== true) && (!searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery)));
 
-  // 已離台／在台中：全部自動依日期判斷(lib/visaDates.js isDeparted)，不再
-  // 需要手動勾選「確認離台」——跟在台關懷紀錄用同一套規則(那邊是看學生
-  // 資料上同步過去的這幾個欄位)，兩邊保證看到一致的結果。
+  // 已離台：第二次離台時間已到期（今天或之前）就自動歸類，不用手動維護；
+  // 在台中：其餘的，依客戶分類顯示。
   const today = new Date().toISOString().slice(0, 10);
-  const departed = visible.filter((r) => isDeparted(r, today));
-  const inTaiwan = visible.filter((r) => !isDeparted(r, today));
+  const departed = visible.filter((r) => r.secondExitDate && r.secondExitDate <= today);
+  const inTaiwan = visible.filter((r) => !(r.secondExitDate && r.secondExitDate <= today));
 
   const byCompany = {};
   inTaiwan.forEach((r) => {
@@ -242,9 +246,10 @@ export default function InTaiwanVisaPage() {
       <div className="page-header">
         <div>
           <h2>在台簽證追蹤</h2>
-          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」自動判斷(有第二次離台時間看那個日期；沒有但已排定第二次入台時間代表還會再入境一次、不算離台；都沒有就看第一次離台時間)，不用手動勾選，跟「在台關懷紀錄」用同一套規則(透過同步到學生資料的日期欄位)保證兩邊一致；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
+          <label className="muted"><input type="checkbox" checked={showDeparted} onChange={(e) => setShowDeparted(e.target.checked)} /> 顯示已確認離台</label>
           {canEditPage && <button disabled={backfilling} onClick={handleBackfillFirstEntryExpenses}>{backfilling ? '補建立中…' : '補建立入境費用'}</button>}
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
         </div>
@@ -267,6 +272,7 @@ export default function InTaiwanVisaPage() {
                       studentLangLevel={studentLangLevel}
                       onEdit={setEditing}
                       onRemove={remove}
+                      onToggleDeparture={(id, checked) => update(id, { confirmedDeparture: checked })}
                     />
                   </div>
                 ))}
@@ -283,6 +289,7 @@ export default function InTaiwanVisaPage() {
                 studentLangLevel={studentLangLevel}
                 onEdit={setEditing}
                 onRemove={remove}
+                onToggleDeparture={(id, checked) => update(id, { confirmedDeparture: checked })}
               />
             </div>
           </div>
