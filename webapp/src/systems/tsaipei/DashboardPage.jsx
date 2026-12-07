@@ -66,9 +66,12 @@ export default function DashboardPage() {
     return !(exitDate && exitDate <= today);
   }).length;
   // 媒合中／已媒合都直接依媒合紀錄本身的狀態計算，跟媒合紀錄頁面看到的
-  // 狀態一致。
-  const matching = matches.filter((m) => m.status === '媒合中').length;
-  const matched = matches.filter((m) => m.status === '已媒合').length;
+  // 狀態一致；也要排除「已結案」(confirmedClosed)的紀錄，媒合紀錄頁面
+  // 本身就不會列出已結案的紀錄，這裡沒排除的話，已結案但狀態欄位還留著
+  // 「媒合中」沒改的舊紀錄，儀表板會比媒合紀錄頁面看到的數字多算進去。
+  const openMatches = matches.filter((m) => !m.confirmedClosed);
+  const matching = openMatches.filter((m) => m.status === '媒合中').length;
+  const matched = openMatches.filter((m) => m.status === '已媒合').length;
   // 依「地點群組」逐一判斷是否開放中，跟原本 apps-script 版一致。
   const openPositions = positions.filter((p) => {
     try {
