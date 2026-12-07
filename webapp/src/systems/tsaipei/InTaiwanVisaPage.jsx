@@ -79,6 +79,12 @@ const FIELDS = [
 ];
 const CSV_FIELDS = [{ key: 'id', label: 'ID' }, { key: 'studentId', label: '學生ID' }, ...FIELDS, { key: 'confirmedDeparture', label: '確認離台' }];
 
+// 在台換發簽證/在台換發簽證2 是否已完成(visaRenewalDone/visaRenewalDone2)
+// 在「客服未完成事項」頁面勾選，這裡只依完成狀態把日期標色：已完成綠色、
+// 未完成黃色提醒要注意，沒填日期就不標色；不在這裡的編輯表單重複開放
+// 勾選，跟「已體檢/已送工」欄位移到「預計入台/離台」頁維護同一套做法。
+const RENEWAL_DONE_FIELD = { visaRenewalDate: 'visaRenewalDone', visaRenewalDate2: 'visaRenewalDone2' };
+
 // Ported from studentProjectCompanyKey/matchPositionLabel in apps-script/Index.html.
 function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
   const admitted = admittedList.find((a) => {
@@ -113,7 +119,13 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
                 <td>{lang.needsExam ? (lang.examDate || '—') : ''}</td>
                 <td>{lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : ''}</td>
                 <td>{lang.needsExam ? (lang.resultDate || '—') : ''}</td>
-                {FIELDS.map((f) => <td key={f.key}>{r[f.key] || '—'}</td>)}
+                {FIELDS.map((f) => {
+                  const doneField = RENEWAL_DONE_FIELD[f.key];
+                  if (doneField && r[f.key]) {
+                    return <td key={f.key}><span className={`tag ${r[doneField] ? 'tag-green' : 'tag-amber'}`}>{r[f.key]}</span></td>;
+                  }
+                  return <td key={f.key}>{r[f.key] || '—'}</td>;
+                })}
                 <td>
                   {canEditPage ? (
                     <input type="checkbox" checked={!!r.confirmedDeparture} onChange={(e) => onToggleDeparture(r.id, e.target.checked)} />
@@ -246,7 +258,7 @@ export default function InTaiwanVisaPage() {
       <div className="page-header">
         <div>
           <h2>在台簽證追蹤</h2>
-          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示；「在台換發簽證/在台換發簽證2」是否完成要到「客服未完成事項」頁面勾選，完成顯示綠色、未完成顯示黃色提醒要注意，沒填日期不標色{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showDeparted} onChange={(e) => setShowDeparted(e.target.checked)} /> 顯示已確認離台</label>
