@@ -564,15 +564,6 @@ service cloud.firestore {
       allow read: if vnIsMember();
       allow write: if vnCanEdit('scholarships');
     }
-    // 已核准/已匯款之後，只有系統管理員/主管/會計人員能再改這筆申請（改狀態/
-    // 編輯/刪除），避免核准過的紀錄被其他角色隨便改掉；新增紀錄不受此限制
-    // ——跟 tsaipei_dailyExpenseApplications 同一套規則。
-    match /vietnam_dailyExpenseApplications/{docId} {
-      allow read: if vnIsMember();
-      allow create: if vnCanEdit('dailyExpenseApplication');
-      allow update, delete: if vnCanEdit('dailyExpenseApplication') &&
-        (!(resource.data.status in ['已核准', '已匯款']) || vnRole() in ['系統管理員', '主管', '會計人員']);
-    }
     // 學生請款計算：每個學生每個月的已收款/收款日期記錄，其他金額欄位都是
     // 即時計算、不落地儲存。
     match /vietnam_studentBillingPayments/{docId} {
