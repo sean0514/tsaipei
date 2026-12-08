@@ -10,7 +10,6 @@ import { useColumnVisibility } from '../../lib/useColumnVisibility';
 import ColumnPicker from '../../components/ColumnPicker';
 import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
-import { ensureBillingRecord } from '../../lib/yujianCascade';
 
 // 三年服務費各自有自己的收取時間（三年通常不是同一天收），辦件費也有
 // 自己的收取時間——每個收取時間欄位旁邊都是「確認收取」按鈕，按一下直接
@@ -104,53 +103,57 @@ export default function MonthlyBillingPage() {
   const rowsRef = useRef(rows);
   useEffect(() => { rowsRef.current = rows; }, [rows]);
 
-  // 自動帶入：工人只要出現在「申辦進度追蹤」，這裡就該有一筆請款紀錄
-  // （已入台名單的資料本來就是從申辦進度追蹤複製過去的，所以已入台的
-  // 工人也會涵蓋在內，不用再分開拓錄取名單/已入台名單兩個來源）；自動
-  // 清除：工人在申辦進度追蹤裡也已經找不到了（表示來源那筆被刪掉了），
-  // 且這筆請款紀錄還沒被人碰過（isEligibleForAutoCleanup），就跟著自動
-  // 刪除。申辦進度追蹤本身有存 workerId，雇主ID則要透過 matchId 查媒合
-  // 紀錄才能找到（沒有 matchId 的手動新增案件就留空，使用者自己選雇主）。
+  // 自動帶入/自動清除/去重搬移，原本是三段各自獨立、沒有互相等待的
+  // getDoc/setDoc/remove（例如：補建立一筆 autoCreated 空白紀錄，跟把
+  // 真實資料搬到同一個固定 ID 上，是兩個互相沒協調過的非同步呼叫），
+  // 資料量一多，這些呼叫彼此之間還是會互相競爭、各自觸發 Firestore
+  // 送回新的快照，畫面上就看到筆數連續跳動好幾次才穩定下來。
+  // 改法：先用目前這一份資料（currentRows + 申辦進度追蹤）在記憶體裡
+  // 算出「最終應該長怎樣」，所有要新增/搬移/刪除的操作全部收集成一份
+  // 清單，最後才一次用 writeBatch 送出——送出之前不會有任何一步真的
+  // 寫入 Firestore，自然不會有互相競爭、連續觸發快照更新的問題。
   useEffect(() => {
     if (loading || !canViewPage) return;
     const currentRows = rowsRef.current;
     const progressEntries = applicationProgress
       .filter((r) => r.workerId)
       .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
-    const linkedWorkerIds = new Set(progressEntries.map(([workerId]) => workerId));
+    const desired = new Map(progressEntries);
 
-    progressEntries.forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
-
-    currentRows.forEach((r) => {
-      if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isEligibleForAutoCleanup(r)) {
-        remove(r.id);
-      }
-    });
-
-    // 把每個工人的紀錄搬到固定 ID（文件 ID = workerId，跟 ensureBillingRecord
-    // 認的 ID 一致）：ensureBillingRecord 改用固定 ID 之前的舊資料全部是
-    // 亂數 ID，查固定 ID 一定找不到，就會被誤判成「這個工人還沒有紀錄」
-    // 又建立一筆；新建立的那筆再被下面這段去重邏輯當成多餘的刪掉；下一輪
-    // 查固定 ID 又找不到，於是又建立一筆——沒搬到固定 ID 上的話，這個
-    // 建立/刪除會無限循環，畫面上看起來就是筆數一直跳動。
-    // 做法：同一個工人只留一筆，內容是「已經被人碰過」的那筆（沒有就用
-    // 第一筆），搬到固定 ID 的文件上，其餘（含固定 ID 以外的舊亂數 ID
-    // 文件）全部刪除。
     const byWorker = new Map();
     currentRows.forEach((r) => {
       if (!r.workerId) return;
       if (!byWorker.has(r.workerId)) byWorker.set(r.workerId, []);
       byWorker.get(r.workerId).push(r);
     });
-    byWorker.forEach((list, workerId) => {
-      if (list.length === 1 && list[0].id === workerId) return;
-      const keep = list.find((r) => !isEligibleForAutoCleanup(r)) || list[0];
-      if (keep.id !== workerId) {
+
+    const writes = [];
+    desired.forEach((employerId, workerId) => {
+      const list = byWorker.get(workerId) || [];
+      const keep = list.find((r) => !isEligibleForAutoCleanup(r)) || list[0] || null;
+      if (!keep) {
+        writes.push({ ref: doc(db, 'yujian_placementBilling', workerId), data: { workerId, employerId: employerId || '', autoCreated: true } });
+      } else if (keep.id !== workerId) {
         const { id: _id, ...data } = keep;
-        setDoc(doc(db, 'yujian_placementBilling', workerId), data);
+        writes.push({ ref: doc(db, 'yujian_placementBilling', workerId), data });
       }
-      list.forEach((r) => { if (r.id !== workerId) remove(r.id); });
+      list.forEach((r) => { if (r.id !== workerId) writes.push({ ref: doc(db, 'yujian_placementBilling', r.id), data: null }); });
     });
+    byWorker.forEach((list, workerId) => {
+      if (desired.has(workerId)) return;
+      list.forEach((r) => {
+        if (!r.confirmedClosed && isEligibleForAutoCleanup(r)) writes.push({ ref: doc(db, 'yujian_placementBilling', r.id), data: null });
+      });
+    });
+
+    if (writes.length === 0) return;
+    (async () => {
+      for (let i = 0; i < writes.length; i += 450) {
+        const batch = writeBatch(db);
+        writes.slice(i, i + 450).forEach((w) => { if (w.data) batch.set(w.ref, w.data); else batch.delete(w.ref); });
+        await batch.commit();
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, canViewPage, applicationProgress, matches]);
 
