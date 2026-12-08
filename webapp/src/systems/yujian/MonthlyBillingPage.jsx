@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { doc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit, canView as computeCanView } from '../../lib/permissions';
@@ -154,6 +154,30 @@ export default function MonthlyBillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, canViewPage, applicationProgress, matches]);
 
+  // 一鍵清空重建：先把目前 yujian_placementBilling 整個 collection 清空，
+  // 再依「申辦進度追蹤」目前的工人名單，用固定 ID（workerId）重新建立一份
+  // 乾淨、保證沒有重複的清單。前面幾輪自動帶入/清理的修正如果還是沒辦法
+  // 讓既有資料收斂（例如資料已經卡在某種這裡沒設想到的重複狀態），直接
+  // 整個重來一次是最可靠的做法——這個動作無法復原，已經填過的金額/收取
+  // 時間/備註都會一起被清掉，所以要先跳出確認。
+  async function handleResetAll() {
+    if (!window.confirm('這會清空「請款紀錄」目前所有資料（包含已經填過的金額/收取時間/備註），改成依「申辦進度追蹤」重新建立一份全新、乾淨的清單。此動作無法復原，確定要繼續嗎？')) return;
+    const snap = await getDocs(collection(db, 'yujian_placementBilling'));
+    for (let i = 0; i < snap.docs.length; i += 450) {
+      const batch = writeBatch(db);
+      snap.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+    const progressEntries = applicationProgress
+      .filter((r) => r.workerId)
+      .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
+    const uniqueWorkers = new Map(progressEntries);
+    for (const [workerId, employerId] of uniqueWorkers) {
+      await setDoc(doc(db, 'yujian_placementBilling', workerId), { workerId, employerId, autoCreated: true });
+    }
+    alert(`已清空並重新建立，共 ${uniqueWorkers.size} 筆。`);
+  }
+
   const searchQuery = q.trim().toLowerCase();
   // 按過「已結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含）。
   const items = rows
@@ -195,10 +219,11 @@ export default function MonthlyBillingPage() {
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增請款紀錄</button>}
+          {canEditPage && <button className="danger" onClick={handleResetAll}>清空重建</button>}
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
         </div>
       </div>
-      {canEditPage && <p className="split-note">「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」「雇主ID」欄位）；上傳後會完全取代目前所有請款紀錄，請先下載備份再匯入。</p>}
+      {canEditPage && <p className="split-note">「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」「雇主ID」欄位）；上傳後會完全取代目前所有請款紀錄，請先下載備份再匯入。「清空重建」會把目前所有紀錄（含已填的金額/收取時間/備註）整個清空，改依「申辦進度追蹤」重新建立一份全新、保證沒有重複的清單，無法復原，請先下載備份再使用。</p>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'start', marginBottom: 16, flexWrap: 'wrap' }}>
         <input placeholder="搜尋工人編號、工人名稱或雇主名稱" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
         <ColumnPicker columns={LIST_COLUMNS} visibleKeys={visibleKeys} onToggle={toggleColumn} />
