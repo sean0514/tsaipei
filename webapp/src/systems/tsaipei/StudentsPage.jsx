@@ -53,6 +53,8 @@ const FIELDS = [
   { key: 'langProofLevel', label: '語言能力證明等級', options: ['', 'A1', 'A2', 'B1'] },
   { key: 'langProofExamDate', label: '語言能力證明_報考時間', type: 'date' },
   { key: 'langProofFee', label: '語言能力證明_費用', type: 'number' },
+  { key: 'langProofFeePayer', label: '語言能力證明_付款人', options: ['', '學生', '廠商', '鈞羽'] },
+  { key: 'langProofFeeBiller', label: '語言能力證明_請款人' },
   { key: 'langProofResultDate', label: '語言能力證明_成績公告時間', type: 'date' },
   { key: 'langProofStatus', label: '語言能力證明狀態', options: ['未收到', '已收到'] },
   { key: 'enrollStart', label: '在學證明_入學年月' },

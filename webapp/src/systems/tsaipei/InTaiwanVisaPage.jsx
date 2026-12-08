@@ -99,26 +99,53 @@ function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
   return [p.projectCode, p.company, m.venue].filter(Boolean).join(' ') || '未指定客戶';
 }
 
-function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, onRemove, onToggleDeparture }) {
+const LANG_PAYER_OPTIONS = ['', '學生', '廠商', '鈞羽'];
+
+function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, onRemove, onToggleDeparture, onEditLang }) {
   return (
     <div className="table-wrap sticky-header">
       <table>
         <thead>
           <tr>
-            <th>學生</th><th>語言等級</th><th>報考時間</th><th>費用</th><th>成績公告時間</th>
+            <th>學生</th><th>語言等級</th><th>報考時間</th><th>費用</th><th>付款人</th><th>請款人</th><th>成績公告時間</th>
             {FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}<th>確認離台</th>{canEditPage && <th></th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => {
             const lang = studentLangLevel(r.studentId);
+            const langEditable = canEditPage && lang.needsExam;
             return (
               <tr key={r.id}>
                 <td>{studentName(r.studentId)}</td>
                 <td>{lang.label ? <span className={`tag ${lang.cls}`}>{lang.label}</span> : '—'}</td>
-                <td>{lang.needsExam ? (lang.examDate || '—') : ''}</td>
-                <td>{lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : ''}</td>
-                <td>{lang.needsExam ? (lang.resultDate || '—') : ''}</td>
+                <td>
+                  {langEditable ? (
+                    <input type="date" defaultValue={lang.examDate} onBlur={(e) => onEditLang(r.studentId, 'langProofExamDate', e.target.value)} style={{ width: 130 }} />
+                  ) : (lang.needsExam ? (lang.examDate || '—') : '')}
+                </td>
+                <td>
+                  {langEditable ? (
+                    <input type="number" defaultValue={lang.fee} onBlur={(e) => onEditLang(r.studentId, 'langProofFee', e.target.value)} style={{ width: 80 }} />
+                  ) : (lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : '')}
+                </td>
+                <td>
+                  {langEditable ? (
+                    <select defaultValue={lang.payer} onBlur={(e) => onEditLang(r.studentId, 'langProofFeePayer', e.target.value)}>
+                      {LANG_PAYER_OPTIONS.map((o) => <option key={o} value={o}>{o || '請選擇'}</option>)}
+                    </select>
+                  ) : (lang.needsExam ? (lang.payer || '—') : '')}
+                </td>
+                <td>
+                  {langEditable ? (
+                    <input type="text" defaultValue={lang.biller} onBlur={(e) => onEditLang(r.studentId, 'langProofFeeBiller', e.target.value)} style={{ width: 90 }} />
+                  ) : (lang.needsExam ? (lang.biller || '—') : '')}
+                </td>
+                <td>
+                  {langEditable ? (
+                    <input type="date" defaultValue={lang.resultDate} onBlur={(e) => onEditLang(r.studentId, 'langProofResultDate', e.target.value)} style={{ width: 130 }} />
+                  ) : (lang.needsExam ? (lang.resultDate || '—') : '')}
+                </td>
                 {FIELDS.map((f) => {
                   const doneField = RENEWAL_DONE_FIELD[f.key];
                   if (doneField && r[f.key]) {
@@ -142,7 +169,7 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 5 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 7 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
     </div>
@@ -153,7 +180,7 @@ export default function InTaiwanVisaPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'inTaiwanVisa', role, overrides);
   const { rows, loading, update, remove } = useCollection('tsaipei_inTaiwanVisa');
-  const { rows: students } = useCollection('tsaipei_students');
+  const { rows: students, update: updateStudent } = useCollection('tsaipei_students');
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
@@ -176,7 +203,14 @@ export default function InTaiwanVisaPage() {
     const label = [s?.langProofType, level].filter(Boolean).join(' ');
     const cls = level === 'A1' ? 'tag-amber' : (level === 'A2' || level === 'B1') ? 'tag-green' : '';
     const needsExam = level !== 'A2' && level !== 'B1';
-    return { label, cls, needsExam, examDate: s?.langProofExamDate || '', fee: s?.langProofFee || '', resultDate: s?.langProofResultDate || '' };
+    return {
+      label, cls, needsExam,
+      examDate: s?.langProofExamDate || '',
+      fee: s?.langProofFee || '',
+      payer: s?.langProofFeePayer || '',
+      biller: s?.langProofFeeBiller || '',
+      resultDate: s?.langProofResultDate || '',
+    };
   };
   const searchQuery = q.trim().toLowerCase();
   const visible = rows.filter((r) => (showDeparted || r.confirmedDeparture !== true) && (!searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery)));
@@ -203,6 +237,14 @@ export default function InTaiwanVisaPage() {
       internshipStartDate1: row.internshipStartDate || row.firstEntryDate || '',
       internshipStartDate2: row.secondEntryDate || '',
     };
+  }
+
+  // 報考時間/費用/付款人/請款人/成績公告時間在這個頁面直接編輯，實際存放
+  // 在「學生資料」對應欄位上（這裡只是依簽證追蹤分組顯示），存檔時直接寫回
+  // 學生資料，兩邊自動同步，不用另外跑一次「學生資料」頁面維護。
+  function handleEditLang(studentId, field, value) {
+    if (!studentId) return;
+    updateStudent(studentId, { [field]: value });
   }
 
   // 補跑：實習開始1/2 這兩個欄位是後來才加的(原本只有單一「實習開始
@@ -258,7 +300,7 @@ export default function InTaiwanVisaPage() {
       <div className="page-header">
         <div>
           <h2>在台簽證追蹤</h2>
-          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」也是帶入學生資料的對應欄位，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示；「在台換發簽證/在台換發簽證2」是否完成要到「客服未完成事項」頁面勾選，完成顯示綠色、未完成顯示黃色提醒要注意，沒填日期不標色{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/付款人/請款人/成績公告時間」也是帶入學生資料的對應欄位、可在這裡直接編輯，存檔後會同步寫回「學生資料」，只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這五欄就不顯示；「在台換發簽證/在台換發簽證2」是否完成要到「客服未完成事項」頁面勾選，完成顯示綠色、未完成顯示黃色提醒要注意，沒填日期不標色{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showDeparted} onChange={(e) => setShowDeparted(e.target.checked)} /> 顯示已確認離台</label>
@@ -285,6 +327,7 @@ export default function InTaiwanVisaPage() {
                       onEdit={setEditing}
                       onRemove={remove}
                       onToggleDeparture={(id, checked) => update(id, { confirmedDeparture: checked })}
+                      onEditLang={handleEditLang}
                     />
                   </div>
                 ))}
@@ -302,6 +345,7 @@ export default function InTaiwanVisaPage() {
                 onEdit={setEditing}
                 onRemove={remove}
                 onToggleDeparture={(id, checked) => update(id, { confirmedDeparture: checked })}
+                onEditLang={handleEditLang}
               />
             </div>
           </div>
