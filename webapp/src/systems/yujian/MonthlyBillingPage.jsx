@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { collection, doc, getDocs, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -92,36 +92,22 @@ export default function MonthlyBillingPage() {
     return employers.find((e) => e.id === id)?.employerName || '(未設定)';
   }
 
-  // rows 自己的最新值放進 ref，不要讓它當這個 effect 的依賴——這個 effect
-  // 本身會寫入 yujian_placementBilling（也就是 rows 的來源），如果連 rows
-  // 變動也會重新觸發這個 effect，等於「自己寫的結果又把自己叫醒」，只要
-  // 下面任何一步清理/搬移邏輯還有一點點沒考慮到的情況讓某筆紀錄的去留
-  // 判斷在兩次 render 之間不一致，就會變成建立-刪除的無限循環，畫面上
-  // 看起來像不斷閃爍/跳動。改成只在「來源」（申辦進度追蹤/媒合紀錄）
-  // 真的變動、或頁面剛載入完成時才跑一次，rows 的最新內容則透過 ref 讀取，
-  // 徹底切斷這個自己觸發自己的回饋迴路。
-  const rowsRef = useRef(rows);
-  useEffect(() => { rowsRef.current = rows; }, [rows]);
-
-  // 自動帶入/自動清除/去重搬移，原本是三段各自獨立、沒有互相等待的
-  // getDoc/setDoc/remove（例如：補建立一筆 autoCreated 空白紀錄，跟把
-  // 真實資料搬到同一個固定 ID 上，是兩個互相沒協調過的非同步呼叫），
-  // 資料量一多，這些呼叫彼此之間還是會互相競爭、各自觸發 Firestore
-  // 送回新的快照，畫面上就看到筆數連續跳動好幾次才穩定下來。
-  // 改法：先用目前這一份資料（currentRows + 申辦進度追蹤）在記憶體裡
-  // 算出「最終應該長怎樣」，所有要新增/搬移/刪除的操作全部收集成一份
-  // 清單，最後才一次用 writeBatch 送出——送出之前不會有任何一步真的
-  // 寫入 Firestore，自然不會有互相競爭、連續觸發快照更新的問題。
-  useEffect(() => {
-    if (loading || !canViewPage) return;
-    const currentRows = rowsRef.current;
+  // 原本這段「自動帶入/自動清除/去重搬移」是一個會隨申辦進度追蹤/媒合
+  // 紀錄變動自動重跑的 useEffect，即使內部已經改成算好才一次 writeBatch
+  // 送出、不再自己寫自己的資料互相競爭，畫面還是會閃爍/重排——使用者很
+  // 可能同時開好幾個分頁在看這個頁面，每個分頁都各自背景執行這個自動
+  // 同步，分頁之間彼此沒有協調，還是會連續觸發 Firestore 快照更新。
+  // 乾脆整段拿掉「自動」這件事：不要有任何背景 effect 會自己觸發寫入，
+  // 新名單改成需要手動按「同步最新名單」才會抓進來，頁面載入後不會再有
+  // 任何背景寫入邏輯，自然不會無緣無故跳動。
+  async function handleSyncList() {
     const progressEntries = applicationProgress
       .filter((r) => r.workerId)
       .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
     const desired = new Map(progressEntries);
 
     const byWorker = new Map();
-    currentRows.forEach((r) => {
+    rows.forEach((r) => {
       if (!r.workerId) return;
       if (!byWorker.has(r.workerId)) byWorker.set(r.workerId, []);
       byWorker.get(r.workerId).push(r);
@@ -146,16 +132,17 @@ export default function MonthlyBillingPage() {
       });
     });
 
-    if (writes.length === 0) return;
-    (async () => {
-      for (let i = 0; i < writes.length; i += 450) {
-        const batch = writeBatch(db);
-        writes.slice(i, i + 450).forEach((w) => { if (w.data) batch.set(w.ref, w.data); else batch.delete(w.ref); });
-        await batch.commit();
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, canViewPage, applicationProgress, matches]);
+    if (writes.length === 0) {
+      alert('目前清單已經是最新的，沒有需要同步的項目。');
+      return;
+    }
+    for (let i = 0; i < writes.length; i += 450) {
+      const batch = writeBatch(db);
+      writes.slice(i, i + 450).forEach((w) => { if (w.data) batch.set(w.ref, w.data); else batch.delete(w.ref); });
+      await batch.commit();
+    }
+    alert(`已同步完成，共更新 ${writes.length} 筆。`);
+  }
 
   // 一鍵清空重建：先把目前 yujian_placementBilling 整個 collection 清空，
   // 再依「申辦進度追蹤」目前的工人名單，用固定 ID（workerId）重新建立一份
@@ -222,11 +209,12 @@ export default function MonthlyBillingPage() {
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增請款紀錄</button>}
+          {canEditPage && <button onClick={handleSyncList}>同步最新名單</button>}
           {canEditPage && <button className="danger" onClick={handleResetAll}>清空重建</button>}
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
         </div>
       </div>
-      {canEditPage && <p className="split-note">「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」「雇主ID」欄位）；上傳後會完全取代目前所有請款紀錄，請先下載備份再匯入。「清空重建」會把目前所有紀錄（含已填的金額/收取時間/備註）整個清空，改依「申辦進度追蹤」重新建立一份全新、保證沒有重複的清單，無法復原，請先下載備份再使用。</p>}
+      {canEditPage && <p className="split-note">名單不會自動更新，請改用「同步最新名單」按鈕：依「申辦進度追蹤」目前的工人名單補上缺的紀錄、清掉多餘的重複紀錄，已經填過的金額/收取時間/備註不會被動到。「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」「雇主ID」欄位）；上傳後會完全取代目前所有請款紀錄，請先下載備份再匯入。「清空重建」會把目前所有紀錄（含已填的金額/收取時間/備註）整個清空，改依「申辦進度追蹤」重新建立一份全新、保證沒有重複的清單，無法復原，請先下載備份再使用。</p>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'start', marginBottom: 16, flexWrap: 'wrap' }}>
         <input placeholder="搜尋工人編號、工人名稱或雇主名稱" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
         <ColumnPicker columns={LIST_COLUMNS} visibleKeys={visibleKeys} onToggle={toggleColumn} />
