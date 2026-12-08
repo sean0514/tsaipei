@@ -525,7 +525,22 @@ service cloud.firestore {
     match /vietnam_dailyExpenseApplications/{docId} {
       allow read: if vnIsMember();
       allow create: if vnCanEdit('dailyExpenseApplication');
-      allow update, delete: if vnCanEdit('dailyExpenseApplication') &&
+      // 已核准/已匯款的狀態鎖一般只放行系統管理員/主管/會計人員；但存了
+      // syncedTsaipeiExpenseId(建立時選「鈞羽有限公司」同步到境外生系統
+      // 那筆的 id)的紀錄，境外生系統那邊的審核狀態要能單向自動帶回這裡
+      // (見 systems/vietnam/DailyExpenseApplicationPage.jsx 的自動同步
+      // effect)，不能被這個鎖擋住——否則只有主管等角色自己開著這個頁面
+      // 時狀態才會同步過來，一般人員看頁面時這筆自動寫入會被這條規則擋掉
+      // 而靜默失敗，造成境外生系統那邊狀態已經改了、越南這邊卻沒跟著動。
+      // 這裡額外放行「只改 status 欄位、且新值真的等於境外生系統那筆目前
+      // 的狀態」這種寫入，用 get() 直接讀那筆源頭文件核對，不是單純信任
+      // 前端送來的值。
+      allow update: if vnCanEdit('dailyExpenseApplication') &&
+        (!(resource.data.status in ['已核准', '已匯款']) || vnRole() in ['系統管理員', '主管', '會計人員'] ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+           resource.data.syncedTsaipeiExpenseId is string && resource.data.syncedTsaipeiExpenseId != '' &&
+           get(/databases/$(database)/documents/tsaipei_dailyExpenseApplications/$(resource.data.syncedTsaipeiExpenseId)).data.status == request.resource.data.status));
+      allow delete: if vnCanEdit('dailyExpenseApplication') &&
         (!(resource.data.status in ['已核准', '已匯款']) || vnRole() in ['系統管理員', '主管', '會計人員']);
     }
     match /vietnam_foreignSubsidyApplications/{docId} {

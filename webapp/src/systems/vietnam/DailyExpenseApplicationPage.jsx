@@ -184,7 +184,7 @@ export default function DailyExpenseApplicationPage() {
       if (!r.syncedTsaipeiExpenseId) return;
       const src = tsaipeiRows.find((tr) => tr.id === r.syncedTsaipeiExpenseId);
       if (src && src.status && src.status !== r.status) {
-        update(r.id, { status: src.status });
+        update(r.id, { status: src.status }).catch((err) => console.error('同步境外生系統狀態失敗', r.id, err));
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
