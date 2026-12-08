@@ -7,7 +7,7 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import {
   computeClientBillingForMonth, computeInternalBonusForMonth, computeDormManagerBonusForMonth, computeOverseasRepBonusForMonth,
   computeDormProfitLossForYear, sumDormProfitLossGroups, PROJECT_CLIENT_BONUS_ROLE_KEYS, BONUS_ROLE_KEYS, BONUS_ROLE_LABELS,
-  monthRange, dateOverlapDays, currentYear, NOT_BILLABLE,
+  monthRange, dateOverlapDays, currentYear, NOT_BILLABLE, dailyExpenseAmountTwd,
 } from '../../lib/bonus';
 import { downloadXlsx, addTableSheet } from '../../lib/xlsxExport';
 
@@ -185,7 +185,7 @@ function otherDailyExpenseTotals(monthStr, dailyExpenseApplications) {
     if (app.item === DORM_EQUIPMENT_ITEM) return;
     if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return;
     if ((app.date || '').slice(0, 7) !== monthStr) return;
-    const amount = Number(app.amount) || 0;
+    const amount = dailyExpenseAmountTwd(app);
     if (!amount) return;
     const isIncome = (app.type || '支出') === '收入';
     if (isIncome && app.billToCompany && app.billToCompany !== NOT_BILLABLE) return;
@@ -309,11 +309,11 @@ function otherDailyExpenseEntries(monthStr, dailyExpenseApplications, wantIncome
     if (app.item === DORM_EQUIPMENT_ITEM) return false;
     if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return false;
     if ((app.date || '').slice(0, 7) !== monthStr) return false;
-    if (!(Number(app.amount) || 0)) return false;
+    if (!dailyExpenseAmountTwd(app)) return false;
     const isIncome = (app.type || '支出') === '收入';
     if (isIncome && app.billToCompany && app.billToCompany !== NOT_BILLABLE) return false;
     return isIncome === wantIncome;
-  }).map((app) => ({ desc: `${app.date || ''} ${app.applicant || '—'} ${app.purpose || ''}`.trim(), amount: Number(app.amount) || 0 }));
+  }).map((app) => ({ desc: `${app.date || ''} ${app.applicant || '—'} ${app.purpose || ''}`.trim(), amount: dailyExpenseAmountTwd(app) }));
 }
 
 function foreignPaymentEntries(monthStr, foreignPayments) {
