@@ -9,7 +9,7 @@ import { STUDENT_TAG } from '../../lib/tags';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
 import { backfillBirthDatesFromVietnam } from '../../lib/vietnamTsaipeiStudentSync';
-import { backfillBirthDatesFromIndonesia } from '../../lib/indonesiaTsaipeiStudentSync';
+import { backfillBirthDatesFromIndonesia, backfillSourceSupplierForIndonesiaStudents } from '../../lib/indonesiaTsaipeiStudentSync';
 
 // Ported 1:1 from apps-script/Index.html STUDENT_STATUS.
 const STUDENT_STATUS = ['媒合中', '待面試', '已面試', '送審中', '補件中', '企業用印', '收到函文', '辦理簽證中', '已入台實習', '已完成', '取消'];
@@ -156,6 +156,19 @@ export default function StudentsPage() {
       .filter((r) => !r.birthDate && r.syncedFromIndonesiaId)
       .map((r) => ({ id: r.id, syncedFromIndonesiaId: r.syncedFromIndonesiaId }));
     if (missing.length) backfillBirthDatesFromIndonesia(missing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, canEditPage]);
+
+  // 補跑：sourceSupplier 預設值「麗芬」是後來才加的，在那之前已經從印尼
+  // 系統同步過來的學生，這裡 sourceSupplier 一直是空的——每次打開這個
+  // 頁面，對「有 syncedFromIndonesiaId 但 sourceSupplier 還空著」的學生
+  // 主動補上「麗芬」；已經有值的學生不會被覆蓋。
+  useEffect(() => {
+    if (!canEditPage) return;
+    const missingSourceSupplier = rows
+      .filter((r) => !r.sourceSupplier && r.syncedFromIndonesiaId)
+      .map((r) => r.id);
+    if (missingSourceSupplier.length) backfillSourceSupplierForIndonesiaStudents(missingSourceSupplier);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, canEditPage]);
 

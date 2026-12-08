@@ -70,7 +70,10 @@ export function tsaipeiStudentFields(vn) {
     certLevel: vn.certLevel || '',
     desiredIndustries: vn.desiredIndustries || '',
     status: vn.status || '',
-    sourceSupplier: vn.sourceSupplier || '',
+    // 印尼系統這邊自己的 sourceSupplier 欄位通常不會填（那是給境外生系統
+    // 篩選學生來源用的），固定補預設值「麗芬」(印尼系統學生的國外供應商
+    // 固定是這家)；印尼系統那邊真的有填值才尊重那個值，不會蓋掉。
+    sourceSupplier: vn.sourceSupplier || '麗芬',
   };
 }
 
@@ -179,5 +182,17 @@ export async function backfillBirthDatesFromIndonesia(tsaipeiStudentsMissingBirt
     if (vn?.birthDate) {
       await updateDoc(doc(db, 'tsaipei_students', id), { birthDate: vn.birthDate });
     }
+  }
+}
+
+// 補跑用：tsaipeiStudentFields() 的 sourceSupplier 預設值「麗芬」是後來才
+// 加的，在那之前已經同步過去的印尼學生，境外生系統這邊 sourceSupplier
+// 一直是空的——這裡比照上面的 backfillBirthDatesFromIndonesia，把「有
+// syncedFromIndonesiaId 但 sourceSupplier 還空著」的學生補上「麗芬」；
+// 已經有值（使用者自己填過，或印尼系統那邊真的有填）的不會被覆蓋。
+export async function backfillSourceSupplierForIndonesiaStudents(tsaipeiStudentIdsMissingSourceSupplier) {
+  if (!tsaipeiStudentIdsMissingSourceSupplier.length) return;
+  for (const id of tsaipeiStudentIdsMissingSourceSupplier) {
+    await updateDoc(doc(db, 'tsaipei_students', id), { sourceSupplier: '麗芬' });
   }
 }
