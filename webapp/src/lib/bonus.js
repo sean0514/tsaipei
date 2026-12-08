@@ -321,6 +321,17 @@ export const NOT_BILLABLE = '不須請款';
 const DAILY_EXPENSE_BILLABLE_STATUSES = ['已核准', '已匯款'];
 const JUNYU_INVOICE_TYPE = '鈞羽發票';
 
+// 日常支出申請的幣別不是台幣時(例如越南系統同步過來的越南盾紀錄)，所有
+// 跟損益/請款有關的加總一律改用「台幣金額」欄位(twdAmount)換算後的金額，
+// 不能直接拿 amount(原幣別金額)當台幣金額計算，不然金額會差好幾十倍。
+// 跟 ForeignPaymentPage.jsx/ForeignSubsidyApplicationPage.jsx 美金換算台幣
+// 同一套做法；沒有填 twdAmount 的話視為 0，不會把原幣別金額誤當台幣金額
+// 算進去。
+export function dailyExpenseAmountTwd(app) {
+  if (app.currency && app.currency !== '台幣') return Number(app.twdAmount) || 0;
+  return Number(app.amount) || 0;
+}
+
 export function buildDailyExpenseChargeTotals(monthStr, ctx) {
   const { dailyExpenseApplications, positions } = ctx;
   const totals = {};
@@ -328,7 +339,7 @@ export function buildDailyExpenseChargeTotals(monthStr, ctx) {
     if (!app.billToCompany || app.billToCompany === NOT_BILLABLE) return;
     if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return;
     if ((app.date || '').slice(0, 7) !== monthStr) return;
-    const amount = Number(app.amount) || 0;
+    const amount = dailyExpenseAmountTwd(app);
     if (!amount) return;
     let projectCode = '';
     if (app.studentId) {
@@ -626,7 +637,7 @@ export function computeDormProfitLossForYear(year, ctx) {
         if (app.item !== DORM_EQUIPMENT_ITEM || app.dormId !== d.id) return;
         if ((app.date || '').slice(0, 7) !== monthStr) return;
         if (!DORM_PNL_BILLABLE_STATUSES.includes(app.status)) return;
-        const amount = Number(app.amount) || 0;
+        const amount = dailyExpenseAmountTwd(app);
         if (!amount) return;
         if ((app.type || '支出') === '收入') dormItemIncome += amount; else dormItemCost += amount;
       });

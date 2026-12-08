@@ -5,10 +5,19 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
 import { exportEntityCSV } from '../../lib/csv';
-import { NOT_BILLABLE } from '../../lib/bonus';
+import { NOT_BILLABLE, dailyExpenseAmountTwd } from '../../lib/bonus';
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
+}
+
+// 幣別不是台幣時(例如越南系統同步過來的越南盾紀錄)，列表金額欄位額外顯示
+// 換算後的台幣金額，方便直接確認損益/請款計算會用到的數字對不對。
+function amountDisplay(r) {
+  if (!r.amount) return '—';
+  const base = `${r.currency || '台幣'} ${Number(r.amount).toLocaleString()}`;
+  if (!r.currency || r.currency === '台幣') return base;
+  return `${base}（台幣 ${dailyExpenseAmountTwd(r).toLocaleString()}）`;
 }
 
 const STATUSES = ['待審核', '已核准', '已匯款', '退回'];
@@ -19,7 +28,10 @@ const STATUSES = ['待審核', '已核准', '已匯款', '退回'];
 const ITEM_OPTIONS = ['體檢費', '機票費', '車資費用', '宿舍押金', '宿舍設備', '水費', '電費', '瓦斯費'];
 const ITEM_CUSTOM = '__custom__';
 
-const CURRENCIES = ['台幣', '美金'];
+// 越南盾是越南實習生系統同步過來的紀錄會用到的幣別(見
+// systems/vietnam/DailyExpenseApplicationPage.jsx 的 syncToTsaipei)，這邊
+// 的表單本身也開放手動選，方便人工補登。
+const CURRENCIES = ['台幣', '美金', '越南盾'];
 
 const INVOICE_OPTIONS = ['鈞羽發票', '供應商發票', '無須發票'];
 
@@ -50,6 +62,7 @@ const FIELDS = [
   { key: 'date', label: '日期', type: 'date' },
   { key: 'purpose', label: '用途說明', required: true },
   { key: 'amount', label: '金額', type: 'number' },
+  { key: 'twdAmount', label: '台幣金額(幣別非台幣時填，損益/請款計算需要台幣金額才能算進去)', type: 'number' },
   { key: 'invoiceType', label: '是否開立發票' },
   { key: 'invoiceReceived', label: '是否收到發票' },
   { key: 'notes', label: '備註' },
@@ -159,7 +172,7 @@ export default function DailyExpenseApplicationPage() {
                       <td>{r.date || '—'}</td>
                       <td>{r.purpose || '—'}</td>
                       <td>{r.item === DORM_ITEM ? (dormName(r.dormId) || '—') : '—'}</td>
-                      <td>{r.amount ? `${r.currency || '台幣'} ${Number(r.amount).toLocaleString()}` : '—'}</td>
+                      <td>{amountDisplay(r)}</td>
                       <td>{r.invoiceType || '—'}</td>
                       <td>
                         {r.type === '收入' ? '—（收入免填）' : canModify(r) ? (
@@ -228,7 +241,7 @@ export default function DailyExpenseApplicationPage() {
                   <td>{r.item || '—'}</td>
                   <td>{r.date || '—'}</td>
                   <td>{r.purpose || '—'}</td>
-                  <td>{r.amount ? `${r.currency || '台幣'} ${Number(r.amount).toLocaleString()}` : '—'}</td>
+                  <td>{amountDisplay(r)}</td>
                   <td>{r.archived ? '已封存' : '已結案'}</td>
                   {canEditPage && (
                     <td className="row-actions">
@@ -286,7 +299,7 @@ function DailyExpenseFormModal({ initial, users, positions, students, matches, d
                 {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </label>
-            {FIELDS.filter((f) => f.key !== 'invoiceReceived' || !isIncome).map((f) => (
+            {FIELDS.filter((f) => f.key !== 'invoiceReceived' || !isIncome).filter((f) => f.key !== 'twdAmount' || (form.currency || '台幣') !== '台幣').map((f) => (
               <label key={f.key}>
                 {f.key === 'applicant' ? applicantLabel : f.label}
                 {f.key === 'applicant' ? (

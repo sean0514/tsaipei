@@ -6,7 +6,7 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { useSystemProfile } from '../../auth/useSystemAccess';
 import {
   studentProjectClientPair, currentYear, NOT_BILLABLE,
-  ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD, utilityResidentsOf,
+  ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD, utilityResidentsOf, dailyExpenseAmountTwd,
 } from '../../lib/bonus';
 import { downloadStudentBillingStatements } from '../../lib/studentBillingStatement';
 
@@ -350,7 +350,7 @@ export default function StudentBillingPage() {
       .filter((app) => !app.billToCompany || app.billToCompany === NOT_BILLABLE)
       .filter((app) => DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status))
       .filter((app) => (app.date || '').slice(0, 7) === monthStr)
-      .reduce((sum, app) => sum + (Number(app.amount) || 0), 0);
+      .reduce((sum, app) => sum + dailyExpenseAmountTwd(app), 0);
   }
 
   function dormIdByName(name) {
