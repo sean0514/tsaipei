@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -93,6 +93,17 @@ export default function MonthlyBillingPage() {
     return employers.find((e) => e.id === id)?.employerName || '(未設定)';
   }
 
+  // rows 自己的最新值放進 ref，不要讓它當這個 effect 的依賴——這個 effect
+  // 本身會寫入 yujian_placementBilling（也就是 rows 的來源），如果連 rows
+  // 變動也會重新觸發這個 effect，等於「自己寫的結果又把自己叫醒」，只要
+  // 下面任何一步清理/搬移邏輯還有一點點沒考慮到的情況讓某筆紀錄的去留
+  // 判斷在兩次 render 之間不一致，就會變成建立-刪除的無限循環，畫面上
+  // 看起來像不斷閃爍/跳動。改成只在「來源」（申辦進度追蹤/媒合紀錄）
+  // 真的變動、或頁面剛載入完成時才跑一次，rows 的最新內容則透過 ref 讀取，
+  // 徹底切斷這個自己觸發自己的回饋迴路。
+  const rowsRef = useRef(rows);
+  useEffect(() => { rowsRef.current = rows; }, [rows]);
+
   // 自動帶入：工人只要出現在「申辦進度追蹤」，這裡就該有一筆請款紀錄
   // （已入台名單的資料本來就是從申辦進度追蹤複製過去的，所以已入台的
   // 工人也會涵蓋在內，不用再分開拓錄取名單/已入台名單兩個來源）；自動
@@ -102,6 +113,7 @@ export default function MonthlyBillingPage() {
   // 紀錄才能找到（沒有 matchId 的手動新增案件就留空，使用者自己選雇主）。
   useEffect(() => {
     if (loading || !canViewPage) return;
+    const currentRows = rowsRef.current;
     const progressEntries = applicationProgress
       .filter((r) => r.workerId)
       .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
@@ -109,7 +121,7 @@ export default function MonthlyBillingPage() {
 
     progressEntries.forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
 
-    rows.forEach((r) => {
+    currentRows.forEach((r) => {
       if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isEligibleForAutoCleanup(r)) {
         remove(r.id);
       }
@@ -125,7 +137,7 @@ export default function MonthlyBillingPage() {
     // 第一筆），搬到固定 ID 的文件上，其餘（含固定 ID 以外的舊亂數 ID
     // 文件）全部刪除。
     const byWorker = new Map();
-    rows.forEach((r) => {
+    currentRows.forEach((r) => {
       if (!r.workerId) return;
       if (!byWorker.has(r.workerId)) byWorker.set(r.workerId, []);
       byWorker.get(r.workerId).push(r);
@@ -140,7 +152,7 @@ export default function MonthlyBillingPage() {
       list.forEach((r) => { if (r.id !== workerId) remove(r.id); });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, canViewPage, applicationProgress, matches, rows]);
+  }, [loading, canViewPage, applicationProgress, matches]);
 
   const searchQuery = q.trim().toLowerCase();
   // 按過「已結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含）。
