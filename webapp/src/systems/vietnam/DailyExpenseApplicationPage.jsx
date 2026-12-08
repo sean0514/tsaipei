@@ -189,6 +189,10 @@ export default function DailyExpenseApplicationPage() {
   // 越南端的人要登入兩邊分別點狀態；一旦這裡的狀態被手動改過（跟境外生
   // 那邊的最新狀態不一樣），境外生那邊的狀態一變就會蓋過來，所以兩邊的
   // 狀態请以境外生系統那筆為準，越南這邊不用再手動調整。
+  // canEditPage 剛載入時可能還沒算出最新值（role/overrides 稍後才到），
+  // 一定要放進依賴陣列：不然 effect 只會用第一次 render 算出的舊值判斷，
+  // 之後 canEditPage 變成 true 也不會重新執行，這筆同步就永遠卡住、要等
+  // rows 或 tsaipeiRows 剛好再變一次才會補跑。
   useEffect(() => {
     if (!canEditPage) return;
     rows.forEach((r) => {
@@ -199,7 +203,7 @@ export default function DailyExpenseApplicationPage() {
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, tsaipeiRows]);
+  }, [rows, tsaipeiRows, canEditPage]);
 
   function handleDuplicate(r) {
     const { id, status, ...rest } = r;
