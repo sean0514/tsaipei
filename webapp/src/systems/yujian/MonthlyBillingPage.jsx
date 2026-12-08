@@ -71,13 +71,12 @@ export default function MonthlyBillingPage() {
   const { rows, loading: rowsLoading, add, update, remove } = useCollection('yujian_placementBilling');
   const { rows: workers, loading: workersLoading } = useCollection('yujian_workers');
   const { rows: employers, loading: employersLoading } = useCollection('yujian_employers');
-  const { rows: admittedList, loading: admittedLoading } = useCollection('yujian_admittedList');
-  const { rows: arrivedList, loading: arrivedLoading } = useCollection('yujian_arrivedList');
+  const { rows: applicationProgress, loading: progressLoading } = useCollection('yujian_applicationProgress');
   const { rows: matches, loading: matchesLoading } = useCollection('yujian_matches');
   // 等所有相關資料都載入完成才畫表格——工人/雇主資料如果還沒回來，國籍/
   // 雇主名稱會先顯示「未指定國籍」「(未設定)」，等資料到了才整組重新分類，
   // 畫面上看起來就像整頁跳動一次；統一等齊了再畫，只會看到一次讀取中。
-  const loading = rowsLoading || workersLoading || employersLoading || admittedLoading || arrivedLoading || matchesLoading;
+  const loading = rowsLoading || workersLoading || employersLoading || progressLoading || matchesLoading;
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '請款紀錄', requiredKeys: ['workerId'], canEdit: canEditPage });
@@ -91,23 +90,21 @@ export default function MonthlyBillingPage() {
     return employers.find((e) => e.id === id)?.employerName || '(未設定)';
   }
 
-  // 自動帶入：工人只要出現在「錄取名單」或「已入台名單」，這裡就該有一筆
-  // 請款紀錄；自動清除：工人兩邊都已經找不到了（表示來源那筆被刪掉了），
+  // 自動帶入：工人只要出現在「申辦進度追蹤」，這裡就該有一筆請款紀錄
+  // （已入台名單的資料本來就是從申辦進度追蹤複製過去的，所以已入台的
+  // 工人也會涵蓋在內，不用再分開拓錄取名單/已入台名單兩個來源）；自動
+  // 清除：工人在申辦進度追蹤裡也已經找不到了（表示來源那筆被刪掉了），
   // 且這筆請款紀錄還沒被人碰過（isEligibleForAutoCleanup），就跟著自動
-  // 刪除。錄取名單本身沒存 workerId，要透過 matchId 查媒合紀錄才能找到
-  // 工人。
+  // 刪除。申辦進度追蹤本身有存 workerId，雇主ID則要透過 matchId 查媒合
+  // 紀錄才能找到（沒有 matchId 的手動新增案件就留空，使用者自己選雇主）。
   useEffect(() => {
     if (loading || !canViewPage) return;
-    const admittedEntries = admittedList
-      .map((r) => matches.find((m) => m.id === r.matchId))
-      .filter((m) => m?.workerId)
-      .map((m) => [m.workerId, m.employerId]);
-    const arrivedEntries = arrivedList
+    const progressEntries = applicationProgress
       .filter((r) => r.workerId)
       .map((r) => [r.workerId, matches.find((m) => m.id === r.matchId)?.employerId || '']);
-    const linkedWorkerIds = new Set([...admittedEntries, ...arrivedEntries].map(([workerId]) => workerId));
+    const linkedWorkerIds = new Set(progressEntries.map(([workerId]) => workerId));
 
-    [...admittedEntries, ...arrivedEntries].forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
+    progressEntries.forEach(([workerId, employerId]) => ensureBillingRecord(workerId, employerId));
 
     rows.forEach((r) => {
       if (r.workerId && !r.confirmedClosed && !linkedWorkerIds.has(r.workerId) && isEligibleForAutoCleanup(r)) {
@@ -140,7 +137,7 @@ export default function MonthlyBillingPage() {
       list.forEach((r) => { if (r.id !== workerId) remove(r.id); });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, canViewPage, admittedList, arrivedList, matches, rows]);
+  }, [loading, canViewPage, applicationProgress, matches, rows]);
 
   const searchQuery = q.trim().toLowerCase();
   // 按過「已結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含）。
