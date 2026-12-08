@@ -17,14 +17,17 @@ function addDays(dateStr, days) {
 }
 const EXAM_DATE_DEFAULT_DAYS_AFTER_ENTRY = 90;
 
-// 費用是否要列入損益/請款計算，依「請款人」而定：選「廠商」記一筆支出、
-// 「須請款(實習單位)」指到該實習單位，公司花的錢之後跟客戶請款計算收回來
-// (型態跟 InTaiwanVisaPage.jsx 的 FIRST_ENTRY_EXPENSE_ITEMS／
-// DailyExpenseApplicationPage.jsx 的「代墊費用」同一套做法)；選「學生」
-// 記一筆收入、不指定實習單位，直接算進學生請款計算(見
-// StudentBillingPage.jsx 的 studentIncomeTotal)。費用是 0 或請款人沒選
-// 的話，不列入損益/請款，已經建立過的連動紀錄要跟著刪掉，避免留著一筆
-// 金額是 0、或找不到請款人的孤兒紀錄。
+// 費用是否要列入損益/請款計算，依「請款人」而定：
+// - 選「廠商」：記一筆支出，指定對應客戶，公司花的錢之後跟客戶請款計算收回來
+//   (型態跟 InTaiwanVisaPage.jsx 的 FIRST_ENTRY_EXPENSE_ITEMS／
+//   DailyExpenseApplicationPage.jsx 的「代墊費用」同一套做法)。
+// - 選「學生」：代表公司先代墊報名費給考試機構、之後再跟學生收回來，所以要記
+//   兩筆：一筆支出(公司代墊付給考試機構，不指定客戶，純粹增加公司成本)、一筆
+//   收入(不指定實習單位，直接算進學生請款計算，見 StudentBillingPage.jsx 的
+//   studentIncomeTotal)；兩筆互相抵銷、淨影響不變，但損益表的「其他支出」
+//   「其他收入」兩個欄位都會各自呈現這筆金額的進出。
+// 費用是 0 或請款人沒選的話，不列入損益/請款，已經建立過的連動紀錄要跟著
+// 刪掉，避免留著一筆金額是 0、或找不到請款人的孤兒紀錄。
 const BILLABLE_BILLERS = ['廠商', '學生'];
 const EXAM_FEE_ITEM = '語文能力測驗費';
 
@@ -32,33 +35,59 @@ async function syncDailyExpense(arrangement, ctx) {
   const fee = Number(arrangement.fee) || 0;
   const biller = arrangement.biller || '';
   const needsBilling = fee > 0 && BILLABLE_BILLERS.includes(biller);
-  const existingId = arrangement.dailyExpenseApplicationId;
+  const chargeId = arrangement.dailyExpenseApplicationId;
+  const advanceId = arrangement.dailyExpenseExpenseApplicationId;
+  const date = arrangement.examDate || arrangement.registrationStart || new Date().toISOString().slice(0, 10);
 
   if (!needsBilling) {
-    if (existingId) {
-      await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', existingId));
-      await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: '' });
+    if (chargeId) await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId));
+    if (advanceId) await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId));
+    if (chargeId || advanceId) {
+      await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: '', dailyExpenseExpenseApplicationId: '' });
     }
     return;
   }
 
   const billToCompany = biller === '廠商' ? (studentProjectClientPair(arrangement.studentId, ctx)?.client || '') : '';
-  const payload = {
+  const chargePayload = {
     studentId: arrangement.studentId,
     item: EXAM_FEE_ITEM,
-    purpose: '語文能力測驗費用（語文測驗安排頁面自動建立）',
+    purpose: biller === '廠商' ? '語文能力測驗費用（語文測驗安排頁面自動建立，跟客戶請款）' : '語文能力測驗費用（語文測驗安排頁面自動建立，跟學生收回代墊款）',
     amount: fee,
-    date: arrangement.examDate || arrangement.registrationStart || new Date().toISOString().slice(0, 10),
+    date,
     currency: '台幣',
     type: biller === '廠商' ? '支出' : '收入',
     billToCompany,
     invoiceType: biller === '廠商' ? '供應商發票' : '',
   };
-  if (existingId) {
-    await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', existingId), payload);
+  if (chargeId) {
+    await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), chargePayload);
   } else {
-    const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
+    const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...chargePayload, status: '待審核' });
     await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: ref.id });
+  }
+
+  if (biller === '學生') {
+    const advancePayload = {
+      studentId: arrangement.studentId,
+      item: EXAM_FEE_ITEM,
+      purpose: '語文能力測驗費用（語文測驗安排頁面自動建立，公司代墊付給考試機構）',
+      amount: fee,
+      date,
+      currency: '台幣',
+      type: '支出',
+      billToCompany: '',
+      invoiceType: '',
+    };
+    if (advanceId) {
+      await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId), advancePayload);
+    } else {
+      const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...advancePayload, status: '待審核' });
+      await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseExpenseApplicationId: ref.id });
+    }
+  } else if (advanceId) {
+    await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId));
+    await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseExpenseApplicationId: '' });
   }
 }
 
@@ -263,12 +292,15 @@ export default function LangExamArrangementPage() {
     }
   }
 
-  // 刪除整筆安排紀錄時，連動的日常支出申請(代墊費用)也要一併清掉，不留
-  // 孤兒紀錄。
+  // 刪除整筆安排紀錄時，連動的日常支出申請(代墊費用/請款收入)也要一併清掉，
+  // 不留孤兒紀錄。
   async function handleRemove(id) {
     const row = rows.find((r) => r.id === id);
     if (row?.dailyExpenseApplicationId) {
       await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', row.dailyExpenseApplicationId));
+    }
+    if (row?.dailyExpenseExpenseApplicationId) {
+      await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', row.dailyExpenseExpenseApplicationId));
     }
     await remove(id);
   }
