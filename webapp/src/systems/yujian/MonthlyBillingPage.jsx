@@ -56,13 +56,19 @@ const CSV_FIELDS = [
 // （onBlur）才真的寫回去。呼叫端在 key 帶入目前的遠端值，遠端值真的
 // 變動時（例如換了別人編輯）元件會重新掛載、本地暫存值才會跟著重置，
 // 不需要額外用 effect 去同步。
+// 故意不用 <input type="number">：瀏覽器對這種輸入框的「合法值」判斷
+// 很嚴格，中文輸入法或某些鍵盤打出來的全形數字之類不符合它認定格式的
+// 字元，會直接把 value 清成空字串——使用者會看到剛打的字立刻消失，連
+// 打都打不進去，不是存檔失敗。改用一般文字輸入框＋inputMode="decimal"
+// （手機會喚出數字鍵盤，但不會幫忙擋字元），輸入什麼就顯示什麼。
 function AmountCell({ value, onCommit, editable }) {
   const [draft, setDraft] = useState(value ?? '');
   if (!editable) return <td>{value ? Number(value).toLocaleString() : '—'}</td>;
   return (
     <td>
       <input
-        type="number"
+        type="text"
+        inputMode="decimal"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => { if (draft !== (value ?? '')) onCommit(draft); }}
@@ -234,7 +240,7 @@ function BillingFormModal({ initial, onCancel, onSave }) {
               <div className="form-grid">
                 <label>
                   金額
-                  <input type="number" value={form[f.amountKey] || ''} onChange={(e) => setField(f.amountKey, e.target.value)} />
+                  <input type="text" inputMode="decimal" value={form[f.amountKey] || ''} onChange={(e) => setField(f.amountKey, e.target.value)} />
                 </label>
                 <label>
                   收取時間
