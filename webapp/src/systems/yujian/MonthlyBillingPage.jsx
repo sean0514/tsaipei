@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit, canView as computeCanView } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
@@ -113,21 +115,29 @@ export default function MonthlyBillingPage() {
       }
     });
 
-    // 同一個工人如果現在還留著多筆（例如修 ensureBillingRecord 改用固定
-    // 文件 ID 之前，舊版「先查詢有沒有、沒有才新增」的寫法在短時間內被
-    // 連續呼叫兩次時各自新增過一筆），這裡一次性清掉：優先留下「已經被
-    // 人碰過」的那筆（沒有就留第一筆），其餘還沒被人碰過的重複紀錄自動
-    // 刪除。
+    // 把每個工人的紀錄搬到固定 ID（文件 ID = workerId，跟 ensureBillingRecord
+    // 認的 ID 一致）：ensureBillingRecord 改用固定 ID 之前的舊資料全部是
+    // 亂數 ID，查固定 ID 一定找不到，就會被誤判成「這個工人還沒有紀錄」
+    // 又建立一筆；新建立的那筆再被下面這段去重邏輯當成多餘的刪掉；下一輪
+    // 查固定 ID 又找不到，於是又建立一筆——沒搬到固定 ID 上的話，這個
+    // 建立/刪除會無限循環，畫面上看起來就是筆數一直跳動。
+    // 做法：同一個工人只留一筆，內容是「已經被人碰過」的那筆（沒有就用
+    // 第一筆），搬到固定 ID 的文件上，其餘（含固定 ID 以外的舊亂數 ID
+    // 文件）全部刪除。
     const byWorker = new Map();
     rows.forEach((r) => {
       if (!r.workerId) return;
       if (!byWorker.has(r.workerId)) byWorker.set(r.workerId, []);
       byWorker.get(r.workerId).push(r);
     });
-    byWorker.forEach((list) => {
-      if (list.length <= 1) return;
+    byWorker.forEach((list, workerId) => {
+      if (list.length === 1 && list[0].id === workerId) return;
       const keep = list.find((r) => !isEligibleForAutoCleanup(r)) || list[0];
-      list.forEach((r) => { if (r.id !== keep.id && isEligibleForAutoCleanup(r)) remove(r.id); });
+      if (keep.id !== workerId) {
+        const { id: _id, ...data } = keep;
+        setDoc(doc(db, 'yujian_placementBilling', workerId), data);
+      }
+      list.forEach((r) => { if (r.id !== workerId) remove(r.id); });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, canViewPage, admittedList, arrivedList, matches, rows]);
