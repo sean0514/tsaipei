@@ -68,7 +68,10 @@ export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'monthlyBilling', role, overrides);
   const canViewPage = computeCanView(system, 'monthlyBilling', role, overrides);
-  const { rows, loading: rowsLoading, add, update, remove } = useCollection('yujian_placementBilling');
+  // 指定排序：沒有 orderBy 時，Firestore 的 onSnapshot 不保證每次送回來的
+  // 文件順序一致（即使資料內容沒變），畫面上同一批資料就可能自己重新排序，
+  // 看起來像整頁跳動——固定依 workerId 排序，順序就不會再無緣無故改變。
+  const { rows, loading: rowsLoading, add, update, remove } = useCollection('yujian_placementBilling', { order: ['workerId', 'asc'] });
   const { rows: workers, loading: workersLoading } = useCollection('yujian_workers');
   const { rows: employers, loading: employersLoading } = useCollection('yujian_employers');
   const { rows: applicationProgress, loading: progressLoading } = useCollection('yujian_applicationProgress');
