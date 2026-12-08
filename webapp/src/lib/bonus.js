@@ -5,12 +5,17 @@
 // same "never persisted, always recomputed on render" behavior as the original.
 
 export const BONUS_ROLE_KEYS = [
-  'bizDev', 'overseasRep', 'serviceSupervisor', 'serviceSpecialist', 'translationSupervisor', 'translationSpecialist',
-  'adminSupervisor', 'adminSpecialist', 'accountant', 'accountantAssistant', 'dormManager1', 'dormManager2',
+  'phoneVisit', 'fieldVisit', 'companySupervisor', 'overseasRep', 'serviceSupervisor', 'serviceSpecialist', 'serviceAssistant',
+  'translationSupervisor', 'translationSpecialist', 'adminSupervisor', 'adminSpecialist', 'adminSpecialist2',
+  'accountant', 'accountantAssistant', 'dormManager1', 'dormManager2',
 ];
-export const BONUS_ROLE_LABELS = ['開發業務', '國外代表', '服務主管', '服務專員', '翻譯主管', '翻譯專員', '行政主管', '行政專員', '會計人員', '會計助理', '宿管人員1', '宿管人員2'];
+export const BONUS_ROLE_LABELS = [
+  '電訪', '拜訪', '主管(公司)', '國外代表', '服務主管', '服務專員', '服務助理',
+  '翻譯主管', '翻譯專員', '行政主管', '行政專員', '行政專員2',
+  '會計人員', '會計助理', '宿管人員', '宿管人員2',
+];
 
-// 宿管人員1/2 改成依「宿舍管理」設定的宿管1/宿管2計算（見
+// 宿管人員/宿管人員2 改成依「宿舍管理」設定的宿管1/宿管2計算（見
 // computeDormManagerBonusForMonth），不再跟著學生的實習單位(專案+客戶)走；
 // 國外代表改成依學生的「學生來源(國外供應商)」計算（見
 // computeOverseasRepBonusForMonth），因為同一個職缺底下的學生可能來自
@@ -192,10 +197,10 @@ export function computeInternalBonusForMonth(monthStr, ctx) {
   }).sort((a, b) => (a.client || '').localeCompare(b.client || ''));
 }
 
-// 宿管人員1/2 改成依「宿舍管理」設定的宿管1/宿管2計算：看這個月誰實際住在
+// 宿管人員/宿管人員2 改成依「宿舍管理」設定的宿管1/宿管2計算：看這個月誰實際住在
 // 哪間宿舍、住了幾天（跟住宿安排/學生請款計算同一套天數判斷，但宿管獎金
 // 固定除以 30 天，不是當月實際天數），乘以該學生自己實習單位(專案+客戶)
-// 內部費用建檔的「宿管人員1/宿管人員2」月費率 ÷ 30，加總到宿舍設定的宿管
+// 內部費用建檔的「宿管人員/宿管人員2」月費率 ÷ 30，加總到宿舍設定的宿管
 // 1/宿管2身上。
 export function computeDormManagerBonusForMonth(monthStr, ctx) {
   const range = monthRange(monthStr);
@@ -280,7 +285,7 @@ export function computeInternalBonusByPersonForMonth(monthStr, ctx) {
   });
   const dormRows = computeDormManagerBonusForMonth(monthStr, ctx);
   dormRows.forEach((d) => {
-    [['manager1', d.manager1, d.manager1Amount, '宿管人員1'], ['manager2', d.manager2, d.manager2Amount, '宿管人員2']].forEach(([, name, amt, roleLabel]) => {
+    [['manager1', d.manager1, d.manager1Amount, '宿管人員'], ['manager2', d.manager2, d.manager2Amount, '宿管人員2']].forEach(([, name, amt, roleLabel]) => {
       if (!name || !amt) return;
       const entry = (personTotals[name] ||= { name, total: 0, breakdown: [] });
       entry.total += amt;
