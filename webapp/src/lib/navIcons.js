@@ -16,6 +16,7 @@ export const NAV_ICONS = {
     internshipDocs: '▥',
     applicationProgress: '▶',
     inTaiwanVisa: '✈',
+    langExamArrangement: '📝',
     inTaiwanCare: '♡',
     expectedArrival: '◷',
     bankAccountProgress: '🏦',
