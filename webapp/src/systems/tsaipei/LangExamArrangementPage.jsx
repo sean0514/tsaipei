@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
@@ -188,7 +188,10 @@ export default function LangExamArrangementPage() {
   };
 
   // 補跑：「學生資料」裡語文等級是 A1(含以下)或還沒填的學生，自動在這裡
-  // 補一筆安排紀錄(初次只有 studentId，其餘欄位留白待填)；不會重複建立。
+  // 補一筆安排紀錄(初次只有 studentId，其餘欄位留白待填)。文件 ID 直接用
+  // 學生ID(setDoc+merge)，不是隨機產生(addDoc)：即使 Firestore 的即時同步
+  // 還沒回傳回來、這個 effect 在那之前又被觸發一次，也只會覆蓋寫入同一份
+  // 文件，不會像用 addDoc 那樣重複建立好幾筆同一位學生的安排紀錄。
   useEffect(() => {
     if (!canEditPage) return;
     const existingStudentIds = new Set(rows.map((r) => r.studentId));
@@ -196,10 +199,37 @@ export default function LangExamArrangementPage() {
       if (existingStudentIds.has(s.id)) return;
       const level = s.langProofLevel || '';
       if (level === 'A2' || level === 'B1') return;
-      addDoc(collection(db, 'tsaipei_langExamArrangements'), { studentId: s.id });
+      setDoc(doc(db, 'tsaipei_langExamArrangements', s.id), { studentId: s.id }, { merge: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, students, canEditPage]);
+
+  // 一次性修正舊資料：先前用 addDoc 隨機 ID 建立安排紀錄時，可能因為上面那
+  // 個補跑 effect 的競態而替同一位學生重複建立好幾筆。這裡把同一位學生的
+  // 多筆紀錄合併成一筆(保留欄位填得最多的那筆為主，其餘筆有填但主紀錄沒填
+  // 的欄位補進去)，再統一搬到以學生ID為文件ID的新文件，之後就不會再有同一
+  // 位學生對到多筆紀錄的情形。
+  useEffect(() => {
+    if (!canEditPage) return;
+    const byStudent = {};
+    rows.forEach((r) => { (byStudent[r.studentId] ||= []).push(r); });
+    const filledCount = (r) => Object.keys(r).filter((k) => k !== 'id' && k !== 'studentId' && r[k] !== undefined && r[k] !== '' && r[k] !== false).length;
+    Object.entries(byStudent).forEach(([studentId, group]) => {
+      if (group.length === 1 && group[0].id === studentId) return;
+      const sorted = [...group].sort((a, b) => filledCount(b) - filledCount(a));
+      const merged = { ...sorted[0] };
+      sorted.slice(1).forEach((r) => {
+        Object.keys(r).forEach((k) => {
+          if (k === 'id') return;
+          if (merged[k] === undefined || merged[k] === '') merged[k] = r[k];
+        });
+      });
+      delete merged.id;
+      setDoc(doc(db, 'tsaipei_langExamArrangements', studentId), merged, { merge: true });
+      group.forEach((r) => { if (r.id !== studentId) deleteDoc(doc(db, 'tsaipei_langExamArrangements', r.id)); });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, canEditPage]);
 
   // 補跑：考試時間還空著、而且在台簽證追蹤已經填了第一次入台時間的學生，
   // 自動帶入「第一次入台時間 + 90 天」當考試時間預設值；已經填過(不論是
