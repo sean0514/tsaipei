@@ -22,6 +22,7 @@ import PostageFeeRecordPage from './systems/tsaipei/PostageFeeRecordPage';
 import InternshipDocsPage from './systems/tsaipei/InternshipDocsPage';
 import ApplicationProgressPage from './systems/tsaipei/ApplicationProgressPage';
 import InTaiwanVisaPage from './systems/tsaipei/InTaiwanVisaPage';
+import LangExamArrangementPage from './systems/tsaipei/LangExamArrangementPage';
 import InTaiwanCarePage from './systems/tsaipei/InTaiwanCarePage';
 import ExpectedArrivalPage from './systems/tsaipei/ExpectedArrivalPage';
 import BankAccountProgressPage from './systems/tsaipei/BankAccountProgressPage';
@@ -216,6 +217,7 @@ const PAGES = {
     internshipDocs: InternshipDocsPage,
     applicationProgress: ApplicationProgressPage,
     inTaiwanVisa: InTaiwanVisaPage,
+    langExamArrangement: LangExamArrangementPage,
     inTaiwanCare: InTaiwanCarePage,
     expectedArrival: ExpectedArrivalPage,
     bankAccountProgress: BankAccountProgressPage,

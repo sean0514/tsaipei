@@ -52,6 +52,7 @@ service cloud.firestore {
         'visaReminder': {'系統管理員':'edit','主管':'edit','業務人員':'edit','服務人員':'view','翻譯人員':'none','國外供應':'none','行政人員':'view','會計人員':'none','財務人員':'none','宿管人員':'none'},
         'applicationProgress': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'none'},
         'inTaiwanVisa': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'edit'},
+        'langExamArrangement': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'edit'},
         'inTaiwanCare': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'edit'},
         'expectedArrival': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'edit'},
         'bankAccountProgress': {'系統管理員':'edit','主管':'edit','業務人員':'none','服務人員':'edit','翻譯人員':'view','國外供應':'none','行政人員':'edit','會計人員':'none','財務人員':'none','宿管人員':'edit'},
@@ -197,6 +198,14 @@ service cloud.firestore {
       allow create: if tsCanEdit('inTaiwanVisa') || tsCanEdit('applicationProgress');
       allow update: if tsCanEdit('inTaiwanCare');
       allow delete: if tsCanEdit('inTaiwanCare') || tsCanEdit('students') || vnCanEdit('students');
+    }
+    // 語文測驗安排：一位學生一筆，由 LangExamArrangementPage.jsx 自動補建立
+    // （學生資料語文等級 A1(含以下)或還沒填）；delete 額外放行 students 編輯者，
+    // 跟其他連鎖集合一樣，刪除學生時可以連鎖刪除這裡。
+    match /tsaipei_langExamArrangements/{docId} {
+      allow read: if tsIsMember();
+      allow create, update: if tsCanEdit('langExamArrangement');
+      allow delete: if tsCanEdit('langExamArrangement') || tsCanEdit('students');
     }
     match /tsaipei_housingRecords/{docId} {
       allow read: if tsIsMember();
