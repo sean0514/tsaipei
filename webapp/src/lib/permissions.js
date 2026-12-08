@@ -328,7 +328,7 @@ export const SYSTEMS = {
       dailyExpenseApplication: '日常支出申請',
       postageFee: '郵資費用紀錄',
       placementFeeBilling: '安置人員請款',
-      monthlyBilling: '請款紀錄',
+      monthlyBilling: '收款紀錄',
       users: '使用人員',
     },
     defaultPermissions: {
