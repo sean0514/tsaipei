@@ -51,11 +51,6 @@ const FIELDS = [
   { key: 'endDate', label: '實習結束日', type: 'date' },
   { key: 'langProofType', label: '語言能力證明類別', options: ['', '華語', '多益', '雅思'] },
   { key: 'langProofLevel', label: '語言能力證明等級', options: ['', 'A1', 'A2', 'B1'] },
-  { key: 'langProofExamDate', label: '語言能力證明_報考時間', type: 'date' },
-  { key: 'langProofFee', label: '語言能力證明_費用', type: 'number' },
-  { key: 'langProofFeePayer', label: '語言能力證明_付款人', options: ['', '學生', '廠商', '鈞羽'] },
-  { key: 'langProofFeeBiller', label: '語言能力證明_請款人' },
-  { key: 'langProofResultDate', label: '語言能力證明_成績公告時間', type: 'date' },
   { key: 'langProofStatus', label: '語言能力證明狀態', options: ['未收到', '已收到'] },
   { key: 'enrollStart', label: '在學證明_入學年月' },
   { key: 'enrollEnd', label: '在學證明_畢業年月' },
@@ -121,6 +116,7 @@ export default function StudentsPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'students', role, overrides);
   const { rows, loading, add, update, remove } = useCollection('tsaipei_students');
+  const { rows: langExamArrangements } = useCollection('tsaipei_langExamArrangements');
   const [editing, setEditing] = useState(null); // null = closed, {} = new, {...} = editing
   const [q, setQ] = useState('');
 
@@ -330,19 +326,27 @@ export default function StudentsPage() {
         )}
       </div>
       {editing && (
-        <StudentFormModal initial={editing} onCancel={() => setEditing(null)} onSave={handleSave} />
+        <StudentFormModal initial={editing} langExamArrangements={langExamArrangements} onCancel={() => setEditing(null)} onSave={handleSave} />
       )}
     </div>
   );
 }
 
-function StudentFormModal({ initial, onCancel, onSave }) {
+function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
   const [form, setForm] = useState(initial);
+  // 語文測驗的報考時間/費用/成績公告時間改到「語文測驗安排」頁面填寫，這裡
+  // 只同步顯示唯讀值，不在這個表單裡編輯。
+  const arrangement = initial.id ? langExamArrangements.find((a) => a.studentId === initial.id) : null;
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>{initial.id ? '編輯學生' : '新增學生'}</h3>
         {initial.id && <p className="muted" style={{ marginTop: -8 }}>系統來源：{systemSourceLabel(initial)}</p>}
+        {arrangement && (
+          <p className="muted" style={{ marginTop: -8 }}>
+            語文測驗報考時間：{arrangement.examDate || '—'}｜費用：{arrangement.fee || '—'}｜成績公告時間：{arrangement.resultDate || '—'}（請到「語文測驗安排」頁面編輯）
+          </p>
+        )}
         <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
           <div className="form-grid">
             {FIELDS.map((f) => (
