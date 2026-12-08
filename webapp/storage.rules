@@ -1,0 +1,67 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function yjIsMember() {
+      return signedIn() && firestore.exists(/databases/(default)/documents/yujian_users/$(request.auth.uid));
+    }
+
+    // 暫時診斷用：拿掉 yjIsMember() 的 firestore.exists() 跨服務檢查，只要
+    // 登入就放行，用來確認使用者回報的 storage/unauthorized 是不是這個
+    // 跨服務檢查本身的問題（部署後請實際測試上傳，不要在這個狀態下久放，
+    // 確認原因後要馬上換回嚴格版本或改用别的判斷方式）。
+    // 聿見國際「申辦進度追蹤」關卡附件，單檔上限 4MB（跟前端
+    // MAX_ATTACHMENT_SIZE 一致，這裡再擋一次避免繞過前端檢查）。
+    match /yujian_attachments/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.resource.size <= 4 * 1024 * 1024;
+    }
+    // 越南實習生系統「履歷表連結」公開填寫頁面（/apply/vietnam，不需要
+    // 登入）上傳的學生大頭貼，單檔上限 3MB。
+    // 原本多檢查 contentType.matches('image/.*')，但手機瀏覽器（尤其是
+    // LINE/Messenger 存下來的照片，例如 S__xxxxx.jpg）選檔時常常給空字串
+    // 或非標準的 MIME type，導致這筆檢查判斷失敗、整筆寫入被 Storage 規則
+    // 擋下來。前端 <input type="file" accept="image/*"> 已經做過一層篩選，
+    // 這裡拿掉 contentType 檢查、只保留檔案大小限制。
+    // read 原本限 vnIsMember()，但公開填寫頁面本身（匿名/未登入）上傳完
+    // 照片後，馬上要呼叫 getDownloadURL() 把網址存進履歷資料，這一步也需要
+    // 讀取權限——匿名使用者沒有 vnIsMember()，導致上傳檔案本身雖然成功，
+    // getDownloadURL() 卻被這條規則擋下來、整個送出失敗（檔案其實已經留在
+    // Storage 裡，只是履歷資料沒有存到正確的照片網址）。檔名本身帶隨機亂碼、
+    // 難以枚舉猜中，改成公開可讀取，讓公開頁面能正常取得網址，内部「履歷表
+    // 連結」頁面也還是能看到照片。
+    match /vietnam_resumePhotos/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource.size <= 3 * 1024 * 1024;
+    }
+    // 印尼實習生系統「履歷表連結」公開填寫頁面（/apply/indonesia，不需要
+    // 登入）上傳的學生大頭貼，同一套理由跟限制比照 vietnam_resumePhotos。
+    match /indonesia_resumePhotos/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource.size <= 3 * 1024 * 1024;
+    }
+    // 元凱移工事業部「履歷表連結」公開填寫頁面（/apply/laborAgency，不需要
+    // 登入）上傳的移工照片，同一套理由跟限制比照 vietnam_resumePhotos。
+    match /laborAgency_resumePhotos/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource.size <= 3 * 1024 * 1024;
+    }
+    // 元凱移工事業部內部頁面的附件上傳（目前是 DeparturePage.jsx「出境
+    // 安排」的簽證照片，lib/fileAttachment.js 的 uploadAttachment），
+    // 單檔上限 4MB（跟前端 MAX_ATTACHMENT_SIZE 一致），只有登入的人員
+    // 才能讀取/上傳——漏掉這條規則，之前上傳一律被 Storage 擋下來
+    // （storage/unauthorized），跟 yujian_attachments 同一套做法。
+    match /laborAgency_attachments/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.resource.size <= 4 * 1024 * 1024;
+    }
+    // 境外實習生管理系統「電動車管理」上傳的車輛照片，單檔上限 4MB
+    // （跟前端 MAX_ATTACHMENT_SIZE 一致）；只有登入的人員才能讀取/上傳。
+    match /tsaipei_electricVehiclePhotos/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.resource.size <= 4 * 1024 * 1024;
+    }
+  }
+}

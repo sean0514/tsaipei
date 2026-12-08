@@ -1,0 +1,437 @@
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --border: #e5e7eb;
+  --text: #333844;
+  --text-muted: #6b7280;
+  --accent: #2563eb;
+  --accent-soft: #eaf1fe;
+  --danger: #dc2626;
+  --sidebar-bg: var(--panel);
+  --sidebar-border: var(--border);
+  --sidebar-text: var(--text);
+  --sidebar-text-muted: var(--text-muted);
+  --sidebar-active-bg: var(--accent-soft);
+  --sidebar-active-text: var(--accent);
+  --heading-font: inherit;
+  --radius: 8px;
+  --radius-lg: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+
+/* 境外實習生管理系統：沿用原本 Apps Script 版的視覺風格（粉調配色、深梅紫
+   側邊欄、Noto Serif TC 標題），只在這個系統的頁面範圍內生效，不影響
+   食品工廠系統或登入/選系統頁。 */
+.theme-tsaipei {
+  --bg: #FDF3F7;
+  --panel: #FFFFFF;
+  --border: #F3D9E5;
+  --text: #6B5568;
+  --text-muted: #A692A3;
+  --accent: #EA82A3;
+  --accent-soft: #FDE7EE;
+  --danger: #E8828C;
+  --sidebar-bg: #5A3A56;
+  --sidebar-border: rgba(255,255,255,0.12);
+  --sidebar-text: #E3C2D6;
+  --sidebar-text-muted: #C79BB8;
+  --sidebar-active-bg: #EA82A3;
+  --sidebar-active-text: #ffffff;
+  --heading-font: 'Noto Serif TC', serif;
+  --radius: 12px;
+  --radius-lg: 12px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-tsaipei button.primary { background: var(--accent); border-color: var(--accent); }
+.theme-tsaipei button.primary:hover { background: #C85D82; border-color: #C85D82; }
+.theme-tsaipei h2, .theme-tsaipei h3, .theme-tsaipei h4 { font-family: var(--heading-font); color: #C85D82; }
+
+/* 少女系微調：圓潤一點的按鈕/卡片/輸入框，柔和的粉色陰影，讓整體看起來更可愛。 */
+.theme-tsaipei button { border-radius: 999px; border-color: #F0D3E0; }
+.theme-tsaipei button:not(.primary):not(.danger):hover { background: #FDF0F5; border-color: #F3C6D9; }
+.theme-tsaipei button.danger { background: #FDF0F3; color: #C85D82; border-color: #F3C6D9; }
+.theme-tsaipei button.danger:hover { background: #FCE3EA; }
+.theme-tsaipei input, .theme-tsaipei select, .theme-tsaipei textarea { border-radius: 14px; border-color: #F0D3E0; }
+.theme-tsaipei input:focus, .theme-tsaipei select:focus, .theme-tsaipei textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(234,130,163,0.15);
+}
+.theme-tsaipei .card { border-radius: 18px; box-shadow: 0 4px 18px rgba(234,130,163,0.08); }
+.theme-tsaipei .modal { border-radius: 20px; box-shadow: 0 20px 60px rgba(90,58,86,0.25); }
+.theme-tsaipei .tag { border-radius: 999px; }
+
+/* 聿見國際（外勞仲介管理系統）：暖陶橘 + 深藍綠側邊欄，跟境外實習生系統的
+   粉色系做出區隔，只在這個系統的頁面範圍內生效。 */
+.theme-yujian {
+  --bg: #FBF6F2;
+  --panel: #FFFFFF;
+  --border: #EFDDD1;
+  --text: #4A3F38;
+  --text-muted: #93857B;
+  --accent: #D97757;
+  --accent-soft: #FBEAE2;
+  --danger: #C4574A;
+  --sidebar-bg: #2C4A52;
+  --sidebar-border: rgba(255,255,255,0.12);
+  --sidebar-text: #D7E4E3;
+  --sidebar-text-muted: #9FB8B6;
+  --sidebar-active-bg: #D97757;
+  --sidebar-active-text: #ffffff;
+  --heading-font: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px;
+  --radius-lg: 12px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-yujian button.primary { background: var(--accent); border-color: var(--accent); }
+.theme-yujian button.primary:hover { background: #C15E40; border-color: #C15E40; }
+.theme-yujian h2, .theme-yujian h3, .theme-yujian h4 { font-family: var(--heading-font); color: #C15E40; font-weight: 700; }
+.theme-yujian button { border-radius: 10px; border-color: #EFDDD1; }
+.theme-yujian button:not(.primary):not(.danger):hover { background: #FBEAE2; border-color: #F0C9B4; }
+.theme-yujian button.danger { background: #FBEDEA; color: #C15E40; border-color: #F0C4B4; }
+.theme-yujian button.danger:hover { background: #F7DDD6; }
+.theme-yujian input, .theme-yujian select, .theme-yujian textarea { border-radius: 8px; border-color: #EFDDD1; }
+.theme-yujian input:focus, .theme-yujian select:focus, .theme-yujian textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217,119,87,0.15);
+}
+.theme-yujian .card { border-radius: 14px; box-shadow: 0 4px 18px rgba(44,74,82,0.06); }
+.theme-yujian .modal { border-radius: 16px; box-shadow: 0 20px 60px rgba(44,74,82,0.25); }
+.theme-yujian .tag { border-radius: 999px; }
+.theme-yujian .brand-sub { color: #B7D2CE; }
+
+/* 越南實習生管理系統：紅/黃配色呼應越南國旗，深紅側邊欄，只在這個系統的
+   頁面範圍內生效。 */
+.theme-vietnam {
+  --bg: #FFF8EC;
+  --panel: #FFFFFF;
+  --border: #F3D9A6;
+  --text: #4A2A1F;
+  --text-muted: #9C7A5C;
+  --accent: #DA251D;
+  --accent-soft: #FCE4DF;
+  --danger: #C4293A;
+  --sidebar-bg: #7A1620;
+  --sidebar-border: rgba(255,255,255,0.12);
+  --sidebar-text: #F5D9A8;
+  --sidebar-text-muted: #D6A86E;
+  --sidebar-active-bg: #FFCD00;
+  --sidebar-active-text: #7A1620;
+  --heading-font: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px;
+  --radius-lg: 12px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-vietnam button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.theme-vietnam button.primary:hover { background: #B01E17; border-color: #B01E17; }
+.theme-vietnam h2, .theme-vietnam h3, .theme-vietnam h4 { font-family: var(--heading-font); color: #DA251D; }
+.theme-vietnam button { border-radius: 10px; border-color: #F3D9A6; }
+.theme-vietnam button:not(.primary):not(.danger):hover { background: #FCE4DF; border-color: #F3B8A6; }
+.theme-vietnam button.danger { background: #FCE4DF; color: #C4293A; border-color: #F3B8A6; }
+.theme-vietnam button.danger:hover { background: #F7CFC6; }
+.theme-vietnam input, .theme-vietnam select, .theme-vietnam textarea { border-radius: 8px; border-color: #F3D9A6; }
+.theme-vietnam input:focus, .theme-vietnam select:focus, .theme-vietnam textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(218,37,29,0.15);
+}
+.theme-vietnam .card { border-radius: 14px; box-shadow: 0 4px 18px rgba(122,22,32,0.08); }
+.theme-vietnam .modal { border-radius: 16px; box-shadow: 0 20px 60px rgba(122,22,32,0.25); }
+.theme-vietnam .tag { border-radius: 999px; }
+.theme-vietnam .brand-sub { color: #F5D9A8; }
+
+/* 印尼實習生管理系統：紅/白配色呼應印尼國旗，鮮紅側邊欄＋白底主要反轉搭配
+   （有別於越南系統的深紅側邊欄＋金色主色），只在這個系統的頁面範圍內生效。 */
+.theme-indonesia {
+  --bg: #FFFFFF;
+  --panel: #FFFFFF;
+  --border: #F3C7C7;
+  --text: #2B2B2B;
+  --text-muted: #8A7A7A;
+  --accent: #CE1126;
+  --accent-soft: #FDE4E4;
+  --danger: #B3121F;
+  --sidebar-bg: #CE1126;
+  --sidebar-border: rgba(255,255,255,0.18);
+  --sidebar-text: #FFFFFF;
+  --sidebar-text-muted: #FFD9D9;
+  --sidebar-active-bg: #FFFFFF;
+  --sidebar-active-text: #CE1126;
+  --heading-font: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px;
+  --radius-lg: 12px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-indonesia button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.theme-indonesia button.primary:hover { background: #A60E1F; border-color: #A60E1F; }
+.theme-indonesia h2, .theme-indonesia h3, .theme-indonesia h4 { font-family: var(--heading-font); color: #CE1126; }
+.theme-indonesia button { border-radius: 10px; border-color: #F3C7C7; }
+.theme-indonesia button:not(.primary):not(.danger):hover { background: #FDE4E4; border-color: #F0AFAF; }
+.theme-indonesia button.danger { background: #FDE4E4; color: #B3121F; border-color: #F0AFAF; }
+.theme-indonesia button.danger:hover { background: #FAC9C9; }
+.theme-indonesia input, .theme-indonesia select, .theme-indonesia textarea { border-radius: 8px; border-color: #F3C7C7; }
+.theme-indonesia input:focus, .theme-indonesia select:focus, .theme-indonesia textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(206,17,38,0.15);
+}
+.theme-indonesia .card { border-radius: 14px; box-shadow: 0 4px 18px rgba(206,17,38,0.08); }
+.theme-indonesia .modal { border-radius: 16px; box-shadow: 0 20px 60px rgba(206,17,38,0.25); }
+.theme-indonesia .tag { border-radius: 999px; }
+.theme-indonesia .brand-sub { color: #FFD9D9; }
+
+/* 宸暐企業（派遣公司專用系統）：中國風配色，朱紅側邊欄配金色文字/邊框，
+   象牙白底、方正邊角（牌匾/印章感），書法感標題字體，只在這個系統的
+   頁面範圍內生效。 */
+.theme-dispatch {
+  --bg: #FBF6EA;
+  --panel: #FFFDF7;
+  --border: #E3C572;
+  --text: #3B2A1A;
+  --text-muted: #8A7355;
+  --accent: #B8860B;
+  --accent-soft: #F7ECC9;
+  --danger: #A63A2C;
+  --sidebar-bg: #7A1F2B;
+  --sidebar-border: rgba(243,217,160,0.25);
+  --sidebar-text: #F3D9A0;
+  --sidebar-text-muted: #D8B571;
+  --sidebar-active-bg: #B8860B;
+  --sidebar-active-text: #4A1116;
+  --heading-font: 'Noto Serif TC', serif;
+  --radius: 6px;
+  --radius-lg: 8px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-dispatch button.primary { background: var(--accent); border-color: var(--accent); color: #FFFDF7; }
+.theme-dispatch button.primary:hover { background: #9C7009; border-color: #9C7009; }
+.theme-dispatch h2, .theme-dispatch h3, .theme-dispatch h4 { font-family: var(--heading-font); color: #7A1F2B; }
+.theme-dispatch button { border-radius: var(--radius); border-color: #E3C572; }
+.theme-dispatch button:not(.primary):not(.danger):hover { background: #F7ECC9; border-color: #D4AF37; }
+.theme-dispatch button.danger { background: #FBEAE7; color: #A63A2C; border-color: #E3B3A9; }
+.theme-dispatch button.danger:hover { background: #F5DAD4; }
+.theme-dispatch input, .theme-dispatch select, .theme-dispatch textarea { border-radius: 4px; border-color: #E3C572; }
+.theme-dispatch input:focus, .theme-dispatch select:focus, .theme-dispatch textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(184,134,11,0.18);
+}
+.theme-dispatch .card { border-radius: 8px; border-color: #E3C572; box-shadow: 0 4px 18px rgba(184,134,11,0.10); }
+.theme-dispatch .modal { border-radius: 10px; border: 1px solid #E3C572; box-shadow: 0 20px 60px rgba(122,31,43,0.25); }
+.theme-dispatch .tag { border-radius: 4px; }
+.theme-dispatch .brand-sub { color: #D8B571; }
+
+/* 元凱移工事業部：白＋黃為主色，白色側邊欄配金黃色強調，跟其他系統的
+   深色側邊欄做出區隔，只在這個系統的頁面範圍內生效。 */
+.theme-laborAgency {
+  --bg: #FFFEF5;
+  --panel: #FFFFFF;
+  --border: #F0E4B8;
+  --text: #3A3426;
+  --text-muted: #9C9272;
+  --accent: #F2B705;
+  --accent-soft: #FEF6D8;
+  --danger: #D64545;
+  --sidebar-bg: #FFFFFF;
+  --sidebar-border: #F0E4B8;
+  --sidebar-text: #3A3426;
+  --sidebar-text-muted: #9C9272;
+  --sidebar-active-bg: #F2B705;
+  --sidebar-active-text: #3A2E00;
+  --heading-font: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 10px;
+  --radius-lg: 12px;
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.theme-laborAgency button.primary { background: var(--accent); border-color: var(--accent); color: #3A2E00; }
+.theme-laborAgency button.primary:hover { background: #D9A300; border-color: #D9A300; }
+.theme-laborAgency h2, .theme-laborAgency h3, .theme-laborAgency h4 { font-family: var(--heading-font); color: #B8860B; }
+.theme-laborAgency button { border-radius: 10px; border-color: #F0E4B8; }
+.theme-laborAgency button:not(.primary):not(.danger):hover { background: #FEF6D8; border-color: #F2D98A; }
+.theme-laborAgency button.danger { background: #FDEAEA; color: #D64545; border-color: #F3C2C2; }
+.theme-laborAgency button.danger:hover { background: #FBDADA; }
+.theme-laborAgency input, .theme-laborAgency select, .theme-laborAgency textarea { border-radius: 8px; border-color: #F0E4B8; }
+.theme-laborAgency input:focus, .theme-laborAgency select:focus, .theme-laborAgency textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,183,5,0.2);
+}
+.theme-laborAgency .card { border-radius: 14px; border: 1px solid var(--border); box-shadow: 0 4px 18px rgba(242,183,5,0.08); }
+.theme-laborAgency .modal { border-radius: 16px; box-shadow: 0 20px 60px rgba(58,52,38,0.25); }
+.theme-laborAgency .tag { border-radius: 999px; }
+.theme-laborAgency .brand-sub { color: #9C9272; }
+.theme-laborAgency .sidebar h1.brand-mark { color: var(--sidebar-text); }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+h1, h2, h3, h4 { font-weight: 600; }
+
+button {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: var(--radius);
+  padding: 5px 12px;
+  white-space: nowrap;
+  transition: background .15s ease, box-shadow .15s ease, transform .1s ease;
+}
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+button.danger { background: #fdecec; color: var(--danger); border-color: #f6c9c9; }
+button.small { padding: 3px 10px; font-size: 11.5px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:active:not(:disabled) { transform: translateY(1px); }
+
+input, select, textarea {
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; vertical-align: top; }
+th { color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+/* 「即時試算」這類沒有空白可斷行的短狀態字串，欄寬被旁邊的操作按鈕欄
+   擠壓變窄時，瀏覽器會允許在 CJK 文字的每個字中間斷行，變成一字一行、
+   表格看起來「沒有切齊」(.tag 本來就有 nowrap 不受影響，只有沒套 .tag
+   的狀態文字會這樣)；用這個 class 標記這類短狀態文字，讓它維持單行，
+   欄位改成真的超出寬度、交給 .table-wrap 的 overflow-x: auto 處理水平
+   捲動，不要被拆成一字一行。 */
+.status-text { white-space: nowrap; }
+
+.app-shell { display: flex; min-height: 100vh; background: var(--bg); }
+.sidebar {
+  width: 220px; flex-shrink: 0; background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-border);
+  display: flex; flex-direction: column; padding: 16px 0;
+}
+.sidebar h1 { font-family: var(--heading-font); font-size: 15px; padding: 0 16px 12px; margin: 0; border-bottom: 1px solid var(--sidebar-border); color: var(--sidebar-text); }
+.sidebar h1.brand-mark { font-weight: 700; font-size: 18px; line-height: 1.4; color: #fff; }
+.sidebar .brand-sub { font-size: 11.5px; color: #D6AFC7; margin-top: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 400; }
+.sidebar nav { flex: 1; overflow-y: auto; padding-top: 8px; }
+.sidebar a {
+  display: block; padding: 9px 16px; text-decoration: none; font-size: 14px; color: var(--sidebar-text); border-radius: var(--radius); margin: 0 8px; width: calc(100% - 16px);
+}
+.sidebar a.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-text); font-weight: 600; }
+.nav-icon { display: inline-block; width: 16px; margin-right: 8px; text-align: center; opacity: .9; }
+.sidebar a.disabled { color: var(--sidebar-text-muted); pointer-events: none; opacity: .6; }
+.sidebar .back { padding: 0 16px 8px; font-size: 12px; }
+.sidebar .back a { display: inline; padding: 0; margin: 0; width: auto; border-radius: 0; color: var(--sidebar-text-muted); }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  display: flex; justify-content: flex-end; align-items: center; gap: 12px;
+  padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: 13px;
+}
+.content { padding: 24px; flex: 1; }
+
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; }
+/* Matches the original app's .table-wrap: only the table itself scrolls
+   horizontally when it doesn't fit, not the whole card (stat tiles,
+   bar-chart cards, modals never needed this and previously got squeezed
+   by a blanket `.card { overflow-x: auto }` / `:has()` rule). */
+.table-wrap { overflow-x: auto; }
+.sticky-col { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+th.sticky-col { z-index: 2; }
+/* 表頭鎖定在卷軸最上方，往下滾動時欄位名稱列不會跟著跑掉——跟
+   .sticky-col（鎖左欄）同一套做法，只是鎖的是上方，加在想要這個效果
+   的 table 上（不是預設套用到所有表格，避免跟 modal 內的表格衝突）。
+   position: sticky 需要靠 .table-wrap 本身捲動才會生效（否則瀏覽器會
+   因為同一個元素已經有 overflow-x: auto，把 overflow-y 也當成 auto，
+   變成一個「從不捲動」的捲動容器，sticky 反而失效、表頭還是會被往上
+   推走），所以這裡額外限制高度並開啟縱向捲動，讓表格內容自己捲動。 */
+.table-wrap.sticky-header { max-height: 70vh; overflow-y: auto; }
+.table-wrap.sticky-header table thead th { position: sticky; top: 0; background: var(--panel); z-index: 3; }
+.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-header h2 { font-family: var(--heading-font); margin: 0; font-size: 20px; }
+.page-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.split-note { font-size: 12px; color: var(--text-muted); margin: -8px 0 16px; }
+.page-header .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+.login-wrap {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: linear-gradient(160deg, #5A3A56, #8A5B82 55%, #EA82A3);
+}
+.login-card {
+  width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px;
+  border-radius: 22px; padding: 36px 32px; box-shadow: 0 20px 60px rgba(90,58,86,0.35); border: none;
+}
+.login-card h2 { font-family: 'Noto Serif TC', serif; }
+.login-card input { width: 100%; }
+.error-text { color: var(--danger); font-size: 13px; }
+
+/* 印尼實習生系統品牌化登入頁（/login/indonesia）：紅/白配色呼應印尼國旗，
+   跟全系統共用登入頁的紫色底色區分開來。 */
+.theme-indonesia.login-wrap { background: linear-gradient(160deg, #7A0D1A, #CE1126 55%, #FFFFFF); }
+.theme-indonesia .login-card h2 { font-family: var(--heading-font); }
+
+.picker-wrap {
+  min-height: 100vh; padding: 40px 24px;
+  background: linear-gradient(160deg, #5A3A56, #8A5B82 55%, #EA82A3);
+}
+.picker-topbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; color: #F3E3ED; margin-bottom: 40px; }
+.picker-topbar .muted { color: #E3C2D6; }
+.picker-topbar button { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.3); }
+.picker-topbar button:hover { background: rgba(255,255,255,.22); }
+.picker-hero { text-align: center; margin-bottom: 36px; }
+.picker-back { text-align: left; margin-bottom: 12px; }
+.picker-back a { color: #E3C2D6; font-size: 13px; text-decoration: none; }
+.picker-back a:hover { text-decoration: underline; }
+.picker-hero h1 { font-family: 'Noto Serif TC', serif; font-size: 30px; color: #fff; margin: 0 0 8px; }
+.picker-hero .muted { color: #E3C2D6; font-size: 14px; }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; max-width: 760px; margin: 0 auto; }
+.picker-card {
+  display: flex; flex-direction: column; gap: 8px; color: #523F4D;
+  background: #fff; border-radius: 20px; padding: 28px 26px; box-shadow: 0 12px 32px rgba(90,58,86,0.22);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.picker-card:hover { transform: translateY(-4px); box-shadow: 0 18px 44px rgba(90,58,86,0.3); }
+.picker-card-link { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+.picker-card-icon { font-size: 34px; }
+.picker-card h2 { font-family: 'Noto Serif TC', serif; margin: 0; font-size: 19px; color: #C85D82; }
+.picker-card .muted { color: #9C8399; line-height: 1.5; }
+.picker-card-enter { margin-top: 6px; font-size: 13px; font-weight: 700; color: #EA82A3; display: inline-flex; align-items: center; gap: 4px; }
+.picker-card-enter svg { width: 15px; height: 15px; transition: transform .15s ease; }
+.picker-card:hover .picker-card-enter svg { transform: translateX(3px); }
+.picker-card-manage-users {
+  margin-top: 4px; padding-top: 10px; border-top: 1px solid #F1E4EC;
+  font-size: 12.5px; font-weight: 500; color: #9C8399; text-decoration: none;
+}
+.picker-card-manage-users:hover { color: #C85D82; text-decoration: underline; }
+
+.form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-muted); min-width: 0; }
+.form-grid input, .form-grid select, .form-grid textarea { width: 100%; }
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 10;
+}
+.modal { background: var(--panel); border-radius: 12px; padding: 24px; width: 480px; max-width: 90vw; max-height: 85vh; overflow-y: auto; }
+.modal.modal-wide { width: 760px; }
+.row-actions { display: flex; flex-wrap: nowrap; gap: 8px; align-items: flex-start; }
+td.row-actions { flex-wrap: wrap; }
+.muted { color: var(--text-muted); font-size: 13px; }
+.note-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.note-list li { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+
+.segmented { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.segmented-option {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--border);
+  border-radius: 999px; cursor: pointer; font-size: 13px; color: var(--text-muted);
+}
+.segmented-option input { margin: 0; accent-color: var(--accent); }
+.segmented-option.selected { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.segmented.compact { margin-bottom: 0; gap: 6px; }
+.segmented.compact .segmented-option { padding: 4px 10px; gap: 5px; font-size: 12px; white-space: nowrap; }
+
+.progress-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.progress-row:last-child { border-bottom: none; }
+.pipeline { display: flex; align-items: center; gap: 5px; margin: 4px 0 2px; flex-wrap: wrap; row-gap: 6px; }
+.pip-step { font-size: 10.5px; padding: 3px 8px; border-radius: 20px; background: var(--border); color: var(--text-muted); font-weight: 600; border: none; cursor: pointer; font-family: inherit; }
+.pip-step.done { background: var(--accent); color: #fff; }
+.pip-step.overdue { background: var(--danger); color: #fff; }
+.pip-sep { width: 12px; height: 1px; background: var(--border); }
+.pip-popup { position: absolute; top: 100%; left: 0; margin-top: 4px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 20; }
+
+.link-button { background: none; border: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+.tag { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tag-jade { background: #FDE7EE; color: #C85D82; }
+.tag-amber { background: #FCEEE0; color: #8A5219; }
+.tag-green { background: #E5F5EE; color: #3F8F6D; }
+.tag-red { background: #FCE7E9; color: #C1454E; }
+.tag-blue { background: #F0ECFA; color: #6C5DA6; }
+.tag-grey { background: #eef0f3; color: #6b7280; }
