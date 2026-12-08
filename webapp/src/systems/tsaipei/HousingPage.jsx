@@ -214,7 +214,7 @@ function HousingFormModal({ initial, students, dormitories, users, electricVehic
   const [form, setForm] = useState(initial);
   const dormNames = [...new Set(dormitories.map((d) => d.name).filter(Boolean))];
   if (form.type && !dormNames.includes(form.type)) dormNames.push(form.type);
-  // 宿管人員1/2 下拉選單的選項，取自「宿舍管理」各宿舍設定的宿管1/宿管2
+  // 宿管人員/宿管人員2 下拉選單的選項，取自「宿舍管理」各宿舍設定的宿管1/宿管2
   // 名單，避免手打造成名字不一致。
   const managerNames = [...new Set(dormitories.flatMap((d) => [d.manager1, d.manager2]).filter(Boolean))].sort();
   if (form.contactName && !managerNames.includes(form.contactName)) managerNames.push(form.contactName);

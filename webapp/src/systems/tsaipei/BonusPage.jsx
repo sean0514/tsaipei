@@ -52,7 +52,7 @@ function bonusByPerson(rows, dormRows, overseasRepRows) {
     });
   });
   dormRows.forEach((d) => {
-    [[d.manager1, d.manager1Amount, '宿管人員1'], [d.manager2, d.manager2Amount, '宿管人員2']].forEach(([name, amt, roleLabel]) => {
+    [[d.manager1, d.manager1Amount, '宿管人員'], [d.manager2, d.manager2Amount, '宿管人員2']].forEach(([name, amt, roleLabel]) => {
       if (!name || !amt) return;
       const entry = (personTotals[name] ||= { name, total: 0, breakdown: [] });
       entry.total += amt;
@@ -143,7 +143,7 @@ export default function BonusPage() {
           });
         });
         d.forEach((dorm) => {
-          if (dorm.manager1 && dorm.manager1Amount) monthDetailRows.push([dorm.dormName, '', '宿管人員1', dorm.manager1, dorm.manager1Amount]);
+          if (dorm.manager1 && dorm.manager1Amount) monthDetailRows.push([dorm.dormName, '', '宿管人員', dorm.manager1, dorm.manager1Amount]);
           if (dorm.manager2 && dorm.manager2Amount) monthDetailRows.push([dorm.dormName, '', '宿管人員2', dorm.manager2, dorm.manager2Amount]);
         });
         o.forEach((rep) => {
@@ -341,7 +341,7 @@ export default function BonusPage() {
 
       <div className="card" style={{ overflowX: 'auto', marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>宿管人員獎金</h3>
-        <p className="muted" style={{ marginTop: 0 }}>依宿舍管理設定的宿管1/宿管2計算：這個月實際住在這間宿舍的學生天數 ÷ 30 × 該學生實習單位的內部費用建檔「宿管人員1/宿管人員2」金額，加總到對應的宿管身上。</p>
+        <p className="muted" style={{ marginTop: 0 }}>依宿舍管理設定的宿管1/宿管2計算：這個月實際住在這間宿舍的學生天數 ÷ 30 × 該學生實習單位的內部費用建檔「宿管人員/宿管人員2」金額，加總到對應的宿管身上。</p>
         <div className="table-wrap sticky-header"><table>
           <thead><tr><th>宿舍</th><th>宿管1</th><th>宿管1獎金</th><th>宿管2</th><th>宿管2獎金</th><th>住宿天數合計</th>{canEditPage && <th></th>}</tr></thead>
           <tbody>
