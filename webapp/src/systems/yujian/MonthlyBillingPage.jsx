@@ -12,9 +12,8 @@ import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
 
 // 三年服務費各自有自己的收取時間（三年通常不是同一天收），辦件費也有
-// 自己的收取時間——每個收取時間欄位旁邊都是「確認收取」按鈕，按一下直接
-// 帶入今天日期，不用手動選日期；已經有日期時改成「清除」，避免按錯了
-// 改不回去。
+// 自己的收取時間——收取時間用 <input type="date"> 直接選日期，不用猜
+// 是不是今天；金額欄位直接在表格裡輸入，不用另外開「編輯」視窗。
 const FEE_ITEMS = [
   { amountKey: 'processingFeeAmount', dateKey: 'processingFeeDate', label: '辦件費' },
   { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', label: '第一年服務費' },
@@ -50,6 +49,28 @@ const CSV_FIELDS = [
   ...FEE_ITEMS.flatMap((f) => [{ key: f.amountKey, label: `${f.label}金額`, type: 'number' }, { key: f.dateKey, label: `${f.label}收取時間`, type: 'date' }]),
   { key: 'notes', label: '備註' }, { key: 'confirmedClosed', label: '已結案' },
 ];
+
+// 金額欄位直接在表格裡輸入——如果直接把 value 綁定遠端資料、每打一個字
+// 就送出去，打字途中 Firestore 回傳的新快照會把輸入框的值蓋掉、游標
+// 也會跳掉；改成先用本地 state 暫存使用者正在打的內容，放開焦點
+// （onBlur）才真的寫回去。呼叫端在 key 帶入目前的遠端值，遠端值真的
+// 變動時（例如換了別人編輯）元件會重新掛載、本地暫存值才會跟著重置，
+// 不需要額外用 effect 去同步。
+function AmountCell({ value, onCommit, editable }) {
+  const [draft, setDraft] = useState(value ?? '');
+  if (!editable) return <td>{value ? Number(value).toLocaleString() : '—'}</td>;
+  return (
+    <td>
+      <input
+        type="number"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (draft !== (value ?? '')) onCommit(draft); }}
+        style={{ width: 100 }}
+      />
+    </td>
+  );
+}
 
 export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
@@ -150,18 +171,25 @@ export default function MonthlyBillingPage() {
                     {groups[nationality].map((r) => (
                       <tr key={r.id}>
                         {columns.map((c) => {
-                          if (c.key.endsWith('Amount')) return <td key={c.key}>{r[c.key] ? Number(r[c.key]).toLocaleString() : '—'}</td>;
+                          if (c.key.endsWith('Amount')) {
+                            return (
+                              <AmountCell
+                                key={`${c.key}-${r[c.key] ?? ''}`}
+                                value={r[c.key]}
+                                editable={canEditPage}
+                                onCommit={(v) => upsert(r.workerId, { [c.key]: v })}
+                              />
+                            );
+                          }
                           if (c.key.endsWith('Date')) {
                             return (
                               <td key={c.key}>
-                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                                  <span>{r[c.key] || '未收取'}</span>
-                                  {canEditPage && (
-                                    r[c.key]
-                                      ? <button onClick={() => upsert(r.workerId, { [c.key]: '' })}>清除</button>
-                                      : <button onClick={() => upsert(r.workerId, { [c.key]: new Date().toISOString().slice(0, 10) })}>確認收取</button>
-                                  )}
-                                </div>
+                                {canEditPage ? (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                    <input type="date" value={r[c.key] || ''} onChange={(e) => upsert(r.workerId, { [c.key]: e.target.value })} />
+                                    {r[c.key] && <button onClick={() => upsert(r.workerId, { [c.key]: '' })}>清除</button>}
+                                  </div>
+                                ) : (r[c.key] || '未收取')}
                               </td>
                             );
                           }
@@ -208,14 +236,9 @@ function BillingFormModal({ initial, onCancel, onSave }) {
                   金額
                   <input type="number" value={form[f.amountKey] || ''} onChange={(e) => setField(f.amountKey, e.target.value)} />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column' }}>
+                <label>
                   收取時間
-                  <div className="row-actions">
-                    <span>{form[f.dateKey] || '未收取'}</span>
-                    {form[f.dateKey]
-                      ? <button type="button" onClick={() => setField(f.dateKey, '')}>清除</button>
-                      : <button type="button" onClick={() => setField(f.dateKey, new Date().toISOString().slice(0, 10))}>確認收取</button>}
-                  </div>
+                  <input type="date" value={form[f.dateKey] || ''} onChange={(e) => setField(f.dateKey, e.target.value)} />
                 </label>
               </div>
             </div>
