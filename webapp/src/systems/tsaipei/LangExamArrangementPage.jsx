@@ -1,11 +1,66 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { addDoc, collection } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
+import { studentProjectClientPair } from '../../lib/bonus';
+
+// 考試時間預設帶入「第一次入台時間」後 90 天（可手動改成其他日期），只在
+// 考試時間還空著時才補，已經填過或手動改過的不會被覆蓋。
+function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+const EXAM_DATE_DEFAULT_DAYS_AFTER_ENTRY = 90;
+
+// 費用是否要列入損益/請款計算，依「請款人」而定：選「廠商」記一筆支出、
+// 「須請款(實習單位)」指到該實習單位，公司花的錢之後跟客戶請款計算收回來
+// (型態跟 InTaiwanVisaPage.jsx 的 FIRST_ENTRY_EXPENSE_ITEMS／
+// DailyExpenseApplicationPage.jsx 的「代墊費用」同一套做法)；選「學生」
+// 記一筆收入、不指定實習單位，直接算進學生請款計算(見
+// StudentBillingPage.jsx 的 studentIncomeTotal)。費用是 0 或請款人沒選
+// 的話，不列入損益/請款，已經建立過的連動紀錄要跟著刪掉，避免留著一筆
+// 金額是 0、或找不到請款人的孤兒紀錄。
+const BILLABLE_BILLERS = ['廠商', '學生'];
+const EXAM_FEE_ITEM = '語文能力測驗費';
+
+async function syncDailyExpense(arrangement, ctx) {
+  const fee = Number(arrangement.fee) || 0;
+  const biller = arrangement.biller || '';
+  const needsBilling = fee > 0 && BILLABLE_BILLERS.includes(biller);
+  const existingId = arrangement.dailyExpenseApplicationId;
+
+  if (!needsBilling) {
+    if (existingId) {
+      await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', existingId));
+      await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: '' });
+    }
+    return;
+  }
+
+  const billToCompany = biller === '廠商' ? (studentProjectClientPair(arrangement.studentId, ctx)?.client || '') : '';
+  const payload = {
+    studentId: arrangement.studentId,
+    item: EXAM_FEE_ITEM,
+    purpose: '語文能力測驗費用（語文測驗安排頁面自動建立）',
+    amount: fee,
+    date: arrangement.examDate || arrangement.registrationStart || new Date().toISOString().slice(0, 10),
+    currency: '台幣',
+    type: biller === '廠商' ? '支出' : '收入',
+    billToCompany,
+    invoiceType: biller === '廠商' ? '供應商發票' : '',
+  };
+  if (existingId) {
+    await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', existingId), payload);
+  } else {
+    const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
+    await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: ref.id });
+  }
+}
 
 const PAYER_OPTIONS = ['', '廠商', '學生', '鈞羽'];
 const BILLER_OPTIONS = ['', '廠商', '學生'];
@@ -113,6 +168,7 @@ export default function LangExamArrangementPage() {
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
+  const { rows: visaRecords } = useCollection('tsaipei_inTaiwanVisa');
   const [q, setQ] = useState('');
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_langExamArrangements', CSV_FIELDS, { entityLabel: '語文測驗安排', requiredKeys: ['studentId'], canEdit: canEditPage });
 
@@ -145,6 +201,20 @@ export default function LangExamArrangementPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, students, canEditPage]);
 
+  // 補跑：考試時間還空著、而且在台簽證追蹤已經填了第一次入台時間的學生，
+  // 自動帶入「第一次入台時間 + 90 天」當考試時間預設值；已經填過(不論是
+  // 這裡補的還是手動填的)不會被覆蓋，之後也可以在這裡手動改成別的日期。
+  useEffect(() => {
+    if (!canEditPage) return;
+    rows.forEach((r) => {
+      if (r.examDate) return;
+      const visa = visaRecords.find((v) => v.studentId === r.studentId);
+      if (!visa?.firstEntryDate) return;
+      update(r.id, { examDate: addDays(visa.firstEntryDate, EXAM_DATE_DEFAULT_DAYS_AFTER_ENTRY) });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, visaRecords, canEditPage]);
+
   const searchQuery = q.trim().toLowerCase();
   const visible = rows.filter((r) => needsExam(r.studentId) && (!searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery)));
 
@@ -157,6 +227,20 @@ export default function LangExamArrangementPage() {
 
   function handleEdit(id, patch) {
     update(id, patch);
+    if ('fee' in patch || 'biller' in patch || 'examDate' in patch) {
+      const row = rows.find((r) => r.id === id);
+      if (row) syncDailyExpense({ ...row, ...patch }, ctx);
+    }
+  }
+
+  // 刪除整筆安排紀錄時，連動的日常支出申請(代墊費用)也要一併清掉，不留
+  // 孤兒紀錄。
+  async function handleRemove(id) {
+    const row = rows.find((r) => r.id === id);
+    if (row?.dailyExpenseApplicationId) {
+      await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', row.dailyExpenseApplicationId));
+    }
+    await remove(id);
   }
 
   return (
@@ -164,7 +248,7 @@ export default function LangExamArrangementPage() {
       <div className="page-header">
         <div>
           <h2>語文測驗安排</h2>
-          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；每一欄都可以直接編輯{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；考試時間預設為第一次入台時間後 90 天，可自行修改；每一欄都可以直接編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
@@ -184,7 +268,7 @@ export default function LangExamArrangementPage() {
                   studentName={studentName}
                   studentLangLabel={studentLangLabel}
                   onEdit={handleEdit}
-                  onRemove={remove}
+                  onRemove={handleRemove}
                 />
               </div>
             ))}
