@@ -19,6 +19,7 @@ const FEE_ITEMS = [
   { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', label: '第一年服務費' },
   { amountKey: 'year2ServiceFeeAmount', dateKey: 'year2ServiceFeeDate', label: '第二年服務費' },
   { amountKey: 'year3ServiceFeeAmount', dateKey: 'year3ServiceFeeDate', label: '第三年服務費' },
+  { amountKey: 'salesBonusAmount', dateKey: 'salesBonusDate', label: '業務獎金' },
 ];
 
 const LIST_COLUMNS = [
@@ -33,6 +34,8 @@ const LIST_COLUMNS = [
   { key: 'year2ServiceFeeDate', label: '第二年收取時間' },
   { key: 'year3ServiceFeeAmount', label: '第三年服務費' },
   { key: 'year3ServiceFeeDate', label: '第三年收取時間' },
+  { key: 'salesBonusAmount', label: '業務獎金' },
+  { key: 'salesBonusDate', label: '業務獎金領取時間' },
   { key: 'notes', label: '備註' },
 ];
 
