@@ -63,12 +63,16 @@ export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'monthlyBilling', role, overrides);
   const canViewPage = computeCanView(system, 'monthlyBilling', role, overrides);
-  const { rows, loading, add, update, remove } = useCollection('yujian_placementBilling');
-  const { rows: workers } = useCollection('yujian_workers');
-  const { rows: employers } = useCollection('yujian_employers');
+  const { rows, loading: rowsLoading, add, update, remove } = useCollection('yujian_placementBilling');
+  const { rows: workers, loading: workersLoading } = useCollection('yujian_workers');
+  const { rows: employers, loading: employersLoading } = useCollection('yujian_employers');
   const { rows: admittedList, loading: admittedLoading } = useCollection('yujian_admittedList');
   const { rows: arrivedList, loading: arrivedLoading } = useCollection('yujian_arrivedList');
   const { rows: matches, loading: matchesLoading } = useCollection('yujian_matches');
+  // 等所有相關資料都載入完成才畫表格——工人/雇主資料如果還沒回來，國籍/
+  // 雇主名稱會先顯示「未指定國籍」「(未設定)」，等資料到了才整組重新分類，
+  // 畫面上看起來就像整頁跳動一次；統一等齊了再畫，只會看到一次讀取中。
+  const loading = rowsLoading || workersLoading || employersLoading || admittedLoading || arrivedLoading || matchesLoading;
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '請款紀錄', requiredKeys: ['workerId'], canEdit: canEditPage });
@@ -88,7 +92,7 @@ export default function MonthlyBillingPage() {
   // 刪除。錄取名單本身沒存 workerId，要透過 matchId 查媒合紀錄才能找到
   // 工人。
   useEffect(() => {
-    if (loading || admittedLoading || arrivedLoading || matchesLoading || !canViewPage) return;
+    if (loading || !canViewPage) return;
     const admittedEntries = admittedList
       .map((r) => matches.find((m) => m.id === r.matchId))
       .filter((m) => m?.workerId)
@@ -123,7 +127,7 @@ export default function MonthlyBillingPage() {
       list.forEach((r) => { if (r.id !== keep.id && isEligibleForAutoCleanup(r)) remove(r.id); });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, admittedLoading, arrivedLoading, matchesLoading, canViewPage, admittedList, arrivedList, matches, rows]);
+  }, [loading, canViewPage, admittedList, arrivedList, matches, rows]);
 
   const searchQuery = q.trim().toLowerCase();
   // 按過「已結案」的紀錄從清單消失（資料還在，下載完整資料時仍會包含）。
