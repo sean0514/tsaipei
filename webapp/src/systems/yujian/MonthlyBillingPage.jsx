@@ -16,6 +16,7 @@ import { workerLabel } from './WorkersPage';
 // 是不是今天；金額欄位直接在表格裡輸入，不用另外開「編輯」視窗。
 const FEE_ITEMS = [
   { amountKey: 'processingFeeAmount', dateKey: 'processingFeeDate', label: '辦件費' },
+  { amountKey: 'foreignFeeAmount', dateKey: 'foreignFeeDate', label: '國外費用' },
   { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', label: '第一年服務費' },
   { amountKey: 'year2ServiceFeeAmount', dateKey: 'year2ServiceFeeDate', label: '第二年服務費' },
   { amountKey: 'year3ServiceFeeAmount', dateKey: 'year3ServiceFeeDate', label: '第三年服務費' },
@@ -28,6 +29,8 @@ const LIST_COLUMNS = [
   { key: 'employerName', label: '雇主名稱' },
   { key: 'processingFeeAmount', label: '辦件費金額' },
   { key: 'processingFeeDate', label: '收取時間' },
+  { key: 'foreignFeeAmount', label: '國外費用' },
+  { key: 'foreignFeeDate', label: '收取時間' },
   { key: 'year1ServiceFeeAmount', label: '第一年服務費' },
   { key: 'year1ServiceFeeDate', label: '收取時間' },
   { key: 'year2ServiceFeeAmount', label: '第二年服務費' },
