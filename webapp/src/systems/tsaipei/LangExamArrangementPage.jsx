@@ -220,8 +220,11 @@ export default function LangExamArrangementPage() {
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   // 語文等級(A1 含以下，或還沒填等級)才需要安排考試；一旦學生資料的等級
   // 改成 A2 以上，就代表語言能力已達標，自動從這個頁面消失，不用手動刪除。
+  // 菲律賓籍學生母語已經是英語系國家慣用的語言能力證明體系，不需要安排這裡
+  // 的語文測驗，一律排除。
   const needsExam = (id) => {
     const s = students.find((x) => x.id === id);
+    if (s?.nationality === '菲律賓') return false;
     const level = s?.langProofLevel || '';
     return level !== 'A2' && level !== 'B1';
   };
@@ -241,6 +244,7 @@ export default function LangExamArrangementPage() {
     const existingStudentIds = new Set(rows.map((r) => r.studentId));
     students.forEach((s) => {
       if (existingStudentIds.has(s.id)) return;
+      if (s.nationality === '菲律賓') return;
       const level = s.langProofLevel || '';
       if (level === 'A2' || level === 'B1') return;
       setDoc(doc(db, 'tsaipei_langExamArrangements', s.id), { studentId: s.id }, { merge: true });
@@ -344,7 +348,7 @@ export default function LangExamArrangementPage() {
       <div className="page-header">
         <div>
           <h2>語文測驗安排</h2>
-          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；考試時間預設為第一次入台時間後 90 天，可自行修改；每一欄都可以直接編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；菲律賓國籍學生一律不列入；考試時間預設為第一次入台時間後 90 天，可自行修改；每一欄都可以直接編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
