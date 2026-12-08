@@ -659,6 +659,19 @@ export default function StudentBillingPage() {
     return r.months[Math.max(...presentMonths)] || 0;
   }
 
+  // 未繳總表用來分類的「宿舍」：優先挑現在還住著的那筆住宿紀錄(沒有退宿日，
+  // 或退宿日還沒到)；如果都已退宿，退回挑最近一次入住的那筆，確保每個學生
+  // 都歸類得到一個宿舍。一位學生一整年可能換過宿舍，這裡只取一個代表性的
+  // 宿舍分類，不會因為中途換宿舍就同一個學生出現在兩個分類底下。
+  function currentDormOf(studentId) {
+    const recs = housingRecords.filter((h) => h.studentId === studentId && h.checkIn);
+    if (!recs.length) return '未指定宿舍';
+    const today = new Date().toISOString().slice(0, 10);
+    const active = recs.find((h) => !h.checkOut || h.checkOut >= today);
+    const pick = active || [...recs].sort((a, b) => (b.checkIn || '').localeCompare(a.checkIn || ''))[0];
+    return pick.type || '未指定宿舍';
+  }
+
   const unpaidByStudent = {};
   const unpaidStudentIds = [...new Set(housingRecords.filter((h) => h.studentId).map((h) => h.studentId))];
   unpaidStudentIds.forEach((studentId) => {
@@ -671,6 +684,7 @@ export default function StudentBillingPage() {
         studentId,
         studentName: studentFullLabel(students.find((s) => s.id === studentId)),
         internship: internshipLabel(studentId),
+        dorm: currentDormOf(studentId),
         months: {},
         operators: new Set(),
         hasUnattributedActivity: false,
@@ -686,25 +700,29 @@ export default function StudentBillingPage() {
   });
   const unpaidQuery = q.trim().toLowerCase();
   const filteredUnpaid = Object.values(unpaidByStudent)
-    .filter((r) => !unpaidQuery || `${r.studentName} ${r.internship}`.toLowerCase().includes(unpaidQuery))
+    .filter((r) => !unpaidQuery || `${r.studentName} ${r.internship} ${r.dorm}`.toLowerCase().includes(unpaidQuery))
     .sort((a, b) => a.studentName.localeCompare(b.studentName));
   const MONTH_NUMS = Array.from({ length: 12 }, (_, i) => i + 1);
   const unpaidGrandTotal = filteredUnpaid.reduce((sum, r) => sum + finalUnpaidBalance(r), 0);
 
+  const unpaidByDorm = {};
+  filteredUnpaid.forEach((r) => { (unpaidByDorm[r.dorm] ||= []).push(r); });
+  const unpaidDormKeys = Object.keys(unpaidByDorm).sort((a, b) => a.localeCompare(b));
+
   function handleDownloadUnpaid() {
     const rows = filteredUnpaid.map((r) => {
-      const row = { studentName: r.studentName, internship: r.internship, operators: operatorsLabel(r) };
+      const row = { dorm: r.dorm, studentName: r.studentName, internship: r.internship, operators: operatorsLabel(r) };
       MONTH_NUMS.forEach((m) => { row[`m${m}`] = r.months[m] || ''; });
       row.total = finalUnpaidBalance(r);
       return row;
     });
     // 下載時的總計：最後補一列每月加總+總計欄位的大計，跟畫面上表格底部
     // 一致，不用另外再手動加總。
-    const grandTotalRow = { studentName: '總計', internship: '', operators: '' };
+    const grandTotalRow = { dorm: '總計', studentName: '', internship: '', operators: '' };
     MONTH_NUMS.forEach((m) => { grandTotalRow[`m${m}`] = filteredUnpaid.reduce((sum, r) => sum + (r.months[m] || 0), 0) || ''; });
     grandTotalRow.total = unpaidGrandTotal;
     exportEntityCSV([...rows, grandTotalRow], [
-      { key: 'studentName', label: '學生' }, { key: 'internship', label: '實習單位' }, { key: 'operators', label: '核准人(標記收款的人)' },
+      { key: 'dorm', label: '宿舍' }, { key: 'studentName', label: '學生' }, { key: 'internship', label: '實習單位' }, { key: 'operators', label: '核准人(標記收款的人)' },
       ...MONTH_NUMS.map((m) => ({ key: `m${m}`, label: `${m}月` })),
       { key: 'total', label: '總計' },
     ], `學生請款未繳總表_${year}`);
@@ -720,7 +738,7 @@ export default function StudentBillingPage() {
           <div className="page-desc">
             {view === 'monthly'
               ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
-              : '依學生收款總帳列出選定年度每個月累計到當月底為止還欠多少(已經把前面月份的欠款/溢繳都算進去，後面月份補繳或溢繳會直接沖掉之前欠款，不會一直卡在原本那個月不動)；某個月完全不欠才會從總表消失；「總計」是這個學生當年度最後一個月的累計欠款(=年底結餘)，不是把12個月的數字加起來(因為每個月的數字已經是累計的，加起來會重複算到同一筆欠款)；核准人=這個學生有未繳月份裡標記過收款狀態的人'}
+              : '依學生收款總帳列出選定年度每個月累計到當月底為止還欠多少(已經把前面月份的欠款/溢繳都算進去，後面月份補繳或溢繳會直接沖掉之前欠款，不會一直卡在原本那個月不動)；某個月完全不欠才會從總表消失；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」是這個學生當年度最後一個月的累計欠款(=年底結餘)，不是把12個月的數字加起來(因為每個月的數字已經是累計的，加起來會重複算到同一筆欠款)；核准人=這個學生有未繳月份裡標記過收款狀態的人'}
           </div>
         </div>
         <div className="row-actions">
@@ -864,56 +882,64 @@ export default function StudentBillingPage() {
             <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || currentYear())} style={{ width: 100 }} />
             <button onClick={handleDownloadUnpaid}>下載未繳總表</button>
           </div>
-          <input placeholder="搜尋學生或實習單位" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 16, width: 260 }} />
+          <input placeholder="搜尋學生、實習單位或宿舍名稱" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 16, width: 260 }} />
           {loading ? <p className="muted">載入中…</p> : (
-            <div className="card" style={{ overflowX: 'auto' }}>
-              <h3 style={{ marginTop: 0 }}>{year}年未繳總表 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{filteredUnpaid.length} 位學生，合計 {unpaidGrandTotal.toLocaleString()} 元{canEditPage && '（點金額可直接標記該月全額付清；先繳部分的差額要到分月明細填寫）'}</span></h3>
-              <div className="table-wrap sticky-header"><table>
-                <thead><tr><th>學生</th><th>實習單位</th><th>核准人</th>{MONTH_NUMS.map((m) => <th key={m}>{m}月</th>)}<th>總計</th></tr></thead>
-                <tbody>
-                  {filteredUnpaid.map((r) => {
-                    const rowTotal = finalUnpaidBalance(r);
-                    return (
-                      <tr key={r.studentId}>
-                        <td style={{ fontWeight: 600 }}>{r.studentName}</td>
-                        <td>{r.internship}</td>
-                        <td>{operatorsLabel(r)}</td>
-                        {MONTH_NUMS.map((m) => {
-                          const amt = r.months[m] || 0;
-                          if (!amt) return <td key={m}>—</td>;
-                          return (
-                            <td key={m}>
-                              {canEditPage ? (
-                                <button
-                                  className="link-button"
-                                  title="點選標記這個月全額付清"
-                                  onClick={() => markFullyPaid(r.studentId, `${year}-${String(m).padStart(2, '0')}`)}
-                                >
-                                  {amt.toLocaleString()}
-                                </button>
-                              ) : amt.toLocaleString()}
-                            </td>
-                          );
-                        })}
-                        <td style={{ fontWeight: 600 }}>{rowTotal.toLocaleString()}</td>
-                      </tr>
-                    );
-                  })}
-                  {filteredUnpaid.length === 0 && <tr><td colSpan={16} className="muted">{unpaidQuery ? '沒有符合搜尋條件的未繳紀錄。' : '目前沒有未繳紀錄。'}</td></tr>}
-                  {filteredUnpaid.length > 0 && (
-                    <tr>
-                      <td style={{ fontWeight: 700 }}>總計</td>
-                      <td></td>
-                      <td></td>
-                      {MONTH_NUMS.map((m) => (
-                        <td key={m} style={{ fontWeight: 700 }}>{filteredUnpaid.reduce((sum, r) => sum + (r.months[m] || 0), 0).toLocaleString()}</td>
-                      ))}
-                      <td style={{ fontWeight: 700 }}>{unpaidGrandTotal.toLocaleString()}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table></div>
-            </div>
+            unpaidDormKeys.length === 0 ? <p className="muted">{unpaidQuery ? '沒有符合搜尋條件的未繳紀錄。' : '目前沒有未繳紀錄。'}</p> : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {unpaidDormKeys.map((dorm) => {
+                  const dormRows = unpaidByDorm[dorm];
+                  const dormTotal = dormRows.reduce((sum, r) => sum + finalUnpaidBalance(r), 0);
+                  return (
+                    <div className="card" key={dorm} style={{ overflowX: 'auto' }}>
+                      <h3 style={{ marginTop: 0 }}>{dorm} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{dormRows.length} 位學生，合計 {dormTotal.toLocaleString()} 元{canEditPage && '（點金額可直接標記該月全額付清；先繳部分的差額要到分月明細填寫）'}</span></h3>
+                      <div className="table-wrap sticky-header"><table>
+                        <thead><tr><th>學生</th><th>實習單位</th><th>核准人</th>{MONTH_NUMS.map((m) => <th key={m}>{m}月</th>)}<th>總計</th></tr></thead>
+                        <tbody>
+                          {dormRows.map((r) => {
+                            const rowTotal = finalUnpaidBalance(r);
+                            return (
+                              <tr key={r.studentId}>
+                                <td style={{ fontWeight: 600 }}>{r.studentName}</td>
+                                <td>{r.internship}</td>
+                                <td>{operatorsLabel(r)}</td>
+                                {MONTH_NUMS.map((m) => {
+                                  const amt = r.months[m] || 0;
+                                  if (!amt) return <td key={m}>—</td>;
+                                  return (
+                                    <td key={m}>
+                                      {canEditPage ? (
+                                        <button
+                                          className="link-button"
+                                          title="點選標記這個月全額付清"
+                                          onClick={() => markFullyPaid(r.studentId, `${year}-${String(m).padStart(2, '0')}`)}
+                                        >
+                                          {amt.toLocaleString()}
+                                        </button>
+                                      ) : amt.toLocaleString()}
+                                    </td>
+                                  );
+                                })}
+                                <td style={{ fontWeight: 600 }}>{rowTotal.toLocaleString()}</td>
+                              </tr>
+                            );
+                          })}
+                          <tr>
+                            <td style={{ fontWeight: 700 }}>小計</td>
+                            <td></td>
+                            <td></td>
+                            {MONTH_NUMS.map((m) => (
+                              <td key={m} style={{ fontWeight: 700 }}>{dormRows.reduce((sum, r) => sum + (r.months[m] || 0), 0).toLocaleString()}</td>
+                            ))}
+                            <td style={{ fontWeight: 700 }}>{dormTotal.toLocaleString()}</td>
+                          </tr>
+                        </tbody>
+                      </table></div>
+                    </div>
+                  );
+                })}
+                <p className="muted" style={{ margin: 0 }}>{year}年全部宿舍合計 {filteredUnpaid.length} 位學生，{unpaidGrandTotal.toLocaleString()} 元</p>
+              </div>
+            )
           )}
         </>
       )}
