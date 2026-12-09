@@ -182,12 +182,17 @@ export default function MonthlyBillingPage() {
         </label>
         <ColumnPicker columns={LIST_COLUMNS} visibleKeys={visibleKeys} onToggle={toggleColumn} />
       </div>
+      {!loading && items.length > 0 && (
+        <p className="muted" style={{ marginBottom: 12 }}>辦件費小計（全部）：{items.reduce((sum, r) => sum + r.processingFeeTotal, 0).toLocaleString()} 元</p>
+      )}
       {loading ? <p className="muted">載入中…</p> : (
         nationalities.length === 0 ? <p className="muted">沒有資料</p> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {nationalities.map((nationality) => (
               <div className="card" key={nationality} style={{ overflowX: 'auto' }}>
-                <h4 style={{ marginTop: 0 }}>{nationality} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{groups[nationality].length} 筆</span></h4>
+                <h4 style={{ marginTop: 0 }}>
+                  {nationality} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{groups[nationality].length} 筆・辦件費小計 {groups[nationality].reduce((sum, r) => sum + r.processingFeeTotal, 0).toLocaleString()} 元</span>
+                </h4>
                 <div className="table-wrap"><table>
                   <thead><tr>{columns.map((c) => <th key={c.key}>{c.label}</th>)}{canEditPage && <th></th>}</tr></thead>
                   <tbody>
