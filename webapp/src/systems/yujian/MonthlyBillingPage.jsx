@@ -92,6 +92,7 @@ export default function MonthlyBillingPage() {
   const loading = progressLoading || arrivedLoading || billingLoading || workersLoading;
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
+  const [showClosed, setShowClosed] = useState(false);
   const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '收款紀錄', requiredKeys: ['workerId'], canEdit: canEditPage });
   const { visibleKeys, toggleColumn } = useColumnVisibility(LIST_COLUMNS);
   const columns = LIST_COLUMNS.filter((c) => visibleKeys.has(c.key));
@@ -151,7 +152,7 @@ export default function MonthlyBillingPage() {
         nationality: p.nationality || '未指定國籍',
       };
     })
-    .filter((r) => !r.confirmedClosed)
+    .filter((r) => showClosed || !r.confirmedClosed)
     .filter((r) => !searchQuery || `${r.workerNo} ${r.workerName} ${r.employerName}`.toLowerCase().includes(searchQuery));
 
   const groups = {};
@@ -169,9 +170,13 @@ export default function MonthlyBillingPage() {
           <ImportExportButtons rows={items} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
         </div>
       </div>
-      {canEditPage && <p className="split-note">名單依「申辦進度追蹤」目前的工人自動帶入，不需要另外新增或同步；工人在申辦進度追蹤裡被刪除，這裡也會自動跟著消失。「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」欄位）；上傳後會完全取代目前所有收款紀錄，請先下載備份再匯入。</p>}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'start', marginBottom: 16, flexWrap: 'wrap' }}>
+      {canEditPage && <p className="split-note">名單依「申辦進度追蹤」「已入台名單」目前的工人自動帶入，不需要另外新增或同步；工人在這兩份名單裡都被刪除，這裡也會自動跟著消失。按過「結案」的紀錄會從清單消失（資料還在），勾「顯示已結案」可以找回來並按「復原」。「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」欄位）；上傳後會完全取代目前所有收款紀錄，請先下載備份再匯入。</p>}
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <input placeholder="搜尋工人編號、工人名稱或雇主名稱" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+          顯示已結案
+        </label>
         <ColumnPicker columns={LIST_COLUMNS} visibleKeys={visibleKeys} onToggle={toggleColumn} />
       </div>
       {loading ? <p className="muted">載入中…</p> : (
@@ -214,7 +219,9 @@ export default function MonthlyBillingPage() {
                           <td className="row-actions">
                             <button onClick={() => setEditing(r)}>編輯</button>
                             <button className="danger" onClick={() => handleClear(r.workerId)}>刪除</button>
-                            <button onClick={() => upsert(r.workerId, { confirmedClosed: true })}>結案</button>
+                            {r.confirmedClosed
+                              ? <button onClick={() => upsert(r.workerId, { confirmedClosed: false })}>復原</button>
+                              : <button onClick={() => upsert(r.workerId, { confirmedClosed: true })}>結案</button>}
                           </td>
                         )}
                       </tr>
