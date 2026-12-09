@@ -187,6 +187,17 @@ export default function StudentsPage() {
     .filter((r) => !q || [r.chineseName, r.originalName, r.school, r.nationality].some((v) => v?.includes(q)));
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_students', CSV_FIELDS, { entityLabel: '學生資料', canEdit: canEditPage });
 
+  // 報考時間/費用/成績公告時間改從「語文測驗安排」頁面同步顯示（那邊填寫，
+  // 這裡唯讀），不在這裡填寫；原本是「在台簽證追蹤」頁面在顯示，搬過來這裡。
+  // 只有A1(含)以下(含還沒填語言能力證明等級)才需要顯示，A2(含)以上代表
+  // 語言能力證明已經達標，不用再管報考這件事，欄位就不顯示。
+  function examInfoFor(r) {
+    const needsExam = r.langProofLevel !== 'A2' && r.langProofLevel !== 'B1';
+    if (!needsExam) return null;
+    const arrangement = langExamArrangements.find((a) => a.studentId === r.id);
+    return { examDate: arrangement?.examDate || '', fee: arrangement?.fee || '', resultDate: arrangement?.resultDate || '' };
+  }
+
   // 新增學生存檔後自動在「媒合紀錄」建立一筆「媒合中」的空白紀錄（職缺待補），
   // 沿用原本 Apps Script 版的行為。
   async function handleSave(data) {
@@ -281,7 +292,7 @@ export default function StudentsPage() {
       <div className="page-header">
         <div>
           <h2>學生資料</h2>
-          <div className="page-desc">管理來台實習之國際學生基本資料與狀態；按「結案」會同步把這個學生的媒合紀錄/二面進度/錄取名單/申辦進度追蹤/日常支出申請一起標記結案(住宿安排/在台簽證追蹤/在台關懷紀錄/開戶進度追蹤各自有自己的完成機制，不受影響){!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">管理來台實習之國際學生基本資料與狀態；按「結案」會同步把這個學生的媒合紀錄/二面進度/錄取名單/申辦進度追蹤/日常支出申請一起標記結案(住宿安排/在台簽證追蹤/在台關懷紀錄/開戶進度追蹤各自有自己的完成機制，不受影響)；「報考時間/費用/成績公告時間」從「語文測驗安排」頁面同步顯示(唯讀，請到那個頁面填寫)，只有A1(含)以下或還沒填語言能力證明等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({ status: STUDENT_STATUS[0] })}>+ 新增學生</button>}
@@ -295,13 +306,14 @@ export default function StudentsPage() {
           <div className="table-wrap sticky-header"><table>
             <thead>
               <tr>
-                <th>姓名 / 國籍</th><th>年齡</th><th>學校 / 系所</th><th>電話</th><th>入境 / 離境</th><th>文件</th><th>是否有華語證照</th><th>期望產業別</th><th>狀態</th><th>系統來源</th><th>建立時間</th>
+                <th>姓名 / 國籍</th><th>年齡</th><th>學校 / 系所</th><th>電話</th><th>入境 / 離境</th><th>文件</th><th>是否有華語證照</th><th>報考時間</th><th>費用</th><th>成績公告時間</th><th>期望產業別</th><th>狀態</th><th>系統來源</th><th>建立時間</th>
                 {canEditPage && <th></th>}
               </tr>
             </thead>
             <tbody>
               {filtered.map((r) => {
                 const doc = docSummary(r);
+                const exam = examInfoFor(r);
                 return (
                   <tr key={r.id}>
                     <td>
@@ -317,6 +329,9 @@ export default function StudentsPage() {
                     <td>{r.firstEntryDate || '—'} ~ {r.firstExitDate || '—'}</td>
                     <td><span className={`tag ${doc.complete ? 'tag-green' : 'tag-amber'}`}>{doc.done}/{doc.total}</span></td>
                     <td>{r.hasCert && r.hasCert !== '無' ? `${r.hasCert}${r.certType ? `（${r.certType} ${r.certLevel || ''}）` : ''}` : (r.hasCert === '無' ? '無' : '—')}</td>
+                    <td>{exam ? (exam.examDate || '—') : ''}</td>
+                    <td>{exam ? (exam.fee ? Number(exam.fee).toLocaleString() : '—') : ''}</td>
+                    <td>{exam ? (exam.resultDate || '—') : ''}</td>
                     <td>{parseList(r.desiredIndustries).join('、') || '—'}</td>
                     <td><Tag value={r.status} map={STUDENT_TAG} /></td>
                     <td className="muted">{systemSourceLabel(r)}</td>
@@ -333,7 +348,7 @@ export default function StudentsPage() {
                   </tr>
                 );
               })}
-              {filtered.length === 0 && <tr><td colSpan={11} className="muted">沒有資料</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={14} className="muted">沒有資料</td></tr>}
             </tbody>
           </table></div>
         )}
