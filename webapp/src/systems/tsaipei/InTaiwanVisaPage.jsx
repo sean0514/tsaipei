@@ -105,7 +105,7 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
       <table>
         <thead>
           <tr>
-            <th>學生</th><th>語言等級</th><th>報考時間</th><th>費用</th><th>成績公告時間</th>
+            <th>學生</th><th>語言等級</th>
             {FIELDS.map((f) => <th key={f.key}>{f.label}</th>)}<th>確認離台</th>{canEditPage && <th></th>}
           </tr>
         </thead>
@@ -116,9 +116,6 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               <tr key={r.id}>
                 <td>{studentName(r.studentId)}</td>
                 <td>{lang.label ? <span className={`tag ${lang.cls}`}>{lang.label}</span> : '—'}</td>
-                <td>{lang.needsExam ? (lang.examDate || '—') : ''}</td>
-                <td>{lang.needsExam ? (lang.fee ? Number(lang.fee).toLocaleString() : '—') : ''}</td>
-                <td>{lang.needsExam ? (lang.resultDate || '—') : ''}</td>
                 {FIELDS.map((f) => {
                   const doneField = RENEWAL_DONE_FIELD[f.key];
                   if (doneField && r[f.key]) {
@@ -142,7 +139,7 @@ function VisaTable({ rows, canEditPage, studentName, studentLangLevel, onEdit, o
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 5 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={FIELDS.length + 2 + (canEditPage ? 2 : 1)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
     </div>
@@ -157,7 +154,6 @@ export default function InTaiwanVisaPage() {
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
-  const { rows: langExamArrangements } = useCollection('tsaipei_langExamArrangements');
   const [editing, setEditing] = useState(null);
   const [showDeparted, setShowDeparted] = useState(false);
   const [q, setQ] = useState('');
@@ -168,23 +164,14 @@ export default function InTaiwanVisaPage() {
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   // 語言等級取自「學生資料」的語言能力證明類別+等級(例如「華語 B1」)，
   // 不另外在這裡重複維護一份——學生資料改了，這裡自動跟著變。A1(含)以下
-  // 標黃色提醒要注意，A2(含)以上標淺綠色；報考時間/費用/成績公告時間改成
-  // 從「語文測驗安排」頁面同步顯示（那邊填寫，這裡唯讀），不在這裡填寫，
-  // 只有A1(含)以下(含還沒填等級)才需要顯示，A2以上代表語言能力證明已經
-  // 達標，不用再管報考這件事，欄位就不顯示。
+  // 標黃色提醒要注意，A2(含)以上標淺綠色。報考時間/費用/成績公告時間改到
+  // 「學生資料」頁面同步顯示「語文測驗安排」的資料，這裡不再顯示。
   const studentLangLevel = (id) => {
     const s = students.find((x) => x.id === id);
     const level = s?.langProofLevel || '';
     const label = [s?.langProofType, level].filter(Boolean).join(' ');
     const cls = level === 'A1' ? 'tag-amber' : (level === 'A2' || level === 'B1') ? 'tag-green' : '';
-    const needsExam = level !== 'A2' && level !== 'B1';
-    const arrangement = langExamArrangements.find((a) => a.studentId === id);
-    return {
-      label, cls, needsExam,
-      examDate: arrangement?.examDate || '',
-      fee: arrangement?.fee || '',
-      resultDate: arrangement?.resultDate || '',
-    };
+    return { label, cls };
   };
   const searchQuery = q.trim().toLowerCase();
   const visible = rows.filter((r) => (showDeparted || r.confirmedDeparture !== true) && (!searchQuery || `${studentName(r.studentId)} ${studentCompanyLabel(r.studentId, ctx)}`.toLowerCase().includes(searchQuery)));
@@ -266,7 +253,7 @@ export default function InTaiwanVisaPage() {
       <div className="page-header">
         <div>
           <h2>在台簽證追蹤</h2>
-          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」改成從「語文測驗安排」頁面同步顯示（唯讀，請到那個頁面填寫），只有A1(含)以下或還沒填等級的學生才會顯示，A2以上代表語言能力已達標，這三欄就不顯示；「在台換發簽證/在台換發簽證2」是否完成要到「客服未完成事項」頁面勾選，完成顯示綠色、未完成顯示黃色提醒要注意，沒填日期不標色{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依在台中／已離台分類，在台中的學生再依客戶分組；「已離台」在第二次離台時間到期後自動列入；「確認離台」改回手動勾選(勾選後預設從清單隱藏，可用「顯示已確認離台」切換看回來)；填寫第一次入台時間後會自動帶入「實習開始1」、填寫第二次入台時間後會自動帶入「實習開始2」(都可手動改)，並在日常支出申請待審核清單帶入寢具費用480/鑰匙費用300/體檢費用300（類型=收入）；「語言等級」直接帶入「學生資料」的語言能力證明類別+等級，不用在這裡重複填(A1以下標黃色、A2以上標淺綠色)；「報考時間/費用/成績公告時間」搬到「學生資料」頁面同步顯示「語文測驗安排」的資料，這裡不再顯示；「在台換發簽證/在台換發簽證2」是否完成要到「客服未完成事項」頁面勾選，完成顯示綠色、未完成顯示黃色提醒要注意，沒填日期不標色{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showDeparted} onChange={(e) => setShowDeparted(e.target.checked)} /> 顯示已確認離台</label>
