@@ -8,31 +8,31 @@ import { canEdit as computeCanEdit, canView } from '../../lib/permissions';
 import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
 
-const CSV_FIELDS = [
-  { key: 'workerNo', label: '工人編號' }, { key: 'workerName', label: '工人名稱' },
-  { key: 'employerName', label: '雇主名稱' }, { key: 'nationality', label: '國籍' },
-  { key: 'source', label: '項目' }, { key: 'amount', label: '本月應收金額', type: 'number' },
-  { key: 'statusLabel', label: '狀態' },
-];
+const MONTH_LABELS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 
 const ANNUAL_FEE_ITEMS = [
-  { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', label: '第一年服務費' },
-  { amountKey: 'year2ServiceFeeAmount', dateKey: 'year2ServiceFeeDate', label: '第二年服務費' },
-  { amountKey: 'year3ServiceFeeAmount', dateKey: 'year3ServiceFeeDate', label: '第三年服務費' },
+  { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', shortLabel: '年1' },
+  { amountKey: 'year2ServiceFeeAmount', dateKey: 'year2ServiceFeeDate', shortLabel: '年2' },
+  { amountKey: 'year3ServiceFeeAmount', dateKey: 'year3ServiceFeeDate', shortLabel: '年3' },
 ];
 
 const DEFAULT_ANNUAL_AMOUNT = 2000;
 
-// 每月應收報表：獨立頁面，不是「收款紀錄」本身的功能——選一個月份，列出
-// 當月應收的服務費。月繳工人每個月都固定收這筆金額，單純顯示用；年繳
-// 工人的第一/二/三年服務費還沒收取時間時，當作「還沒收」，每個月都會
-// 列出來提醒（不分攤金額，整筆都算），直接點金額就能標記「已收款」，
-// 會把收取時間寫回選定的月份（跟「收款紀錄」頁面共用同一份資料，點了
-// 這裡之後去「收款紀錄」看也會同步看到）；已經收過的那筆只會出現在
-// 當初收取的那個月，一樣可以點回去改成「未收」（清掉收取時間）。已結案
-// 的工人不計入。資料來源跟「收款紀錄」頁面一樣，直接從「申辦進度追蹤」
-// +「已入台名單」帶出工人名單，疊上 yujian_placementBilling 裡填過的
-// 服務費資料，不另外複製一份。
+const CSV_FIELDS = [
+  { key: 'workerNo', label: '工人編號' }, { key: 'workerName', label: '工人名稱' }, { key: 'employerName', label: '雇主名稱' },
+  ...MONTH_LABELS.map((label, i) => ({ key: `m${i + 1}`, label, type: 'number' })),
+];
+
+// 每月應收報表：一位工人一行，橫向列出選定年度 1 月到 12 月各自應收的服務費
+// 金額，不是「選一個月、每筆收款一行」的清單。月繳工人每個月都固定列出
+// 同一筆金額（純顯示，沒有已收/未收的概念）；年繳工人的第一/二/三年
+// 服務費還沒填收取時間時，當作「還沒收」，每個月都會列出金額提醒（不
+// 分攤，整筆算），點金額可以標記「已收款」，會把收取時間寫回點擊的那
+// 個月並同步到收款紀錄頁面；已經收過的那一筆只會出現在實際收取的那個
+// 月，一樣可以點回去改成「未收」。已結案的工人不計入、完全沒有服務費
+// 資料的工人也不會出現。資料來源跟「收款紀錄」頁面一樣，直接從「申辦
+// 進度追蹤」+「已入台名單」帶出工人名單，疊上 yujian_placementBilling
+// 裡填過的服務費資料，不另外複製一份。
 export default function MonthlyFeeReportPage() {
   const { system, role, overrides } = useOutletContext();
   const canViewPage = canView(system, 'monthlyFeeReport', role, overrides);
@@ -42,7 +42,7 @@ export default function MonthlyFeeReportPage() {
   const { rows: billingDocs, loading: billingLoading } = useCollection('yujian_placementBilling');
   const { rows: workers, loading: workersLoading } = useCollection('yujian_workers');
   const loading = progressLoading || arrivedLoading || billingLoading || workersLoading;
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [year, setYear] = useState(new Date().getFullYear());
 
   if (!canViewPage) return <NoAccess />;
 
@@ -50,11 +50,11 @@ export default function MonthlyFeeReportPage() {
     return workers.find((w) => w.id === id);
   }
 
-  function togglePaid(row) {
-    const patch = row.paid
-      ? { [row.dateKey]: '' }
-      : { [row.dateKey]: `${month}-01`, [row.amountKey]: row.amount };
-    setDoc(doc(db, 'yujian_placementBilling', row.workerId), patch, { merge: true });
+  function togglePaid(entry, monthIndex) {
+    const patch = entry.paid
+      ? { [entry.dateKey]: '' }
+      : { [entry.dateKey]: `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`, [entry.amountKey]: entry.amount };
+    setDoc(doc(db, 'yujian_placementBilling', entry.workerId), patch, { merge: true });
   }
 
   const billingByWorker = new Map(billingDocs.map((d) => [d.id, d]));
@@ -68,38 +68,46 @@ export default function MonthlyFeeReportPage() {
   progressByWorker.forEach((p, workerId) => {
     const b = billingByWorker.get(workerId);
     if (!b || b.confirmedClosed) return;
-    const w = workerById(workerId);
-    const base = {
-      workerId,
-      workerNo: workerLabel(w),
-      workerName: w?.chineseName || w?.originalName || '(未設定)',
-      employerName: p.employerName || '(未設定)',
-      nationality: p.nationality || '未指定國籍',
-    };
+    const months = Array.from({ length: 12 }, () => []);
     if (b.serviceFeeMode === 'monthly') {
       const amount = Number(b.monthlyServiceFeeAmount) || 0;
-      if (amount > 0) rows.push({ id: `${workerId}-monthly`, ...base, source: '每月服務費', amount, statusLabel: '—' });
+      if (amount > 0) {
+        for (let m = 0; m < 12; m++) months[m].push({ amount, label: '月繳', paid: null });
+      }
     } else {
       ANNUAL_FEE_ITEMS.forEach((f) => {
         const amount = Number(b[f.amountKey]) || DEFAULT_ANNUAL_AMOUNT;
         const dateValue = b[f.dateKey] || '';
-        const paid = dateValue.slice(0, 7) === month;
-        const unpaid = !dateValue;
-        if (!paid && !unpaid) return;
-        rows.push({
-          id: `${workerId}-${f.amountKey}`, ...base, source: f.label, amount, paid,
-          amountKey: f.amountKey, dateKey: f.dateKey, statusLabel: paid ? '已收' : '未收',
-        });
+        if (dateValue) {
+          const [y, m] = dateValue.split('-').map(Number);
+          if (y === year) months[m - 1].push({ amount, label: f.shortLabel, paid: true, workerId, amountKey: f.amountKey, dateKey: f.dateKey });
+        } else {
+          for (let m = 0; m < 12; m++) months[m].push({ amount, label: f.shortLabel, paid: false, workerId, amountKey: f.amountKey, dateKey: f.dateKey });
+        }
       });
     }
+    if (!months.some((entries) => entries.length > 0)) return;
+    const w = workerById(workerId);
+    rows.push({
+      id: workerId,
+      workerNo: workerLabel(w),
+      workerName: w?.chineseName || w?.originalName || '(未設定)',
+      employerName: p.employerName || '(未設定)',
+      months,
+    });
   });
   rows.sort((a, b) => a.workerNo.localeCompare(b.workerNo));
-  const total = rows.reduce((sum, r) => sum + r.amount, 0);
-  const paidTotal = rows.filter((r) => r.paid).reduce((sum, r) => sum + r.amount, 0);
-  const unpaidTotal = total - paidTotal;
+
+  const monthTotals = Array.from({ length: 12 }, (_, m) => rows.reduce((sum, r) => sum + r.months[m].reduce((s, e) => s + e.amount, 0), 0));
+  const grandTotal = monthTotals.reduce((sum, v) => sum + v, 0);
 
   function handleDownload() {
-    exportEntityCSV(rows, CSV_FIELDS, `每月應收報表_${month}`);
+    const csvRows = rows.map((r) => {
+      const flat = { workerNo: r.workerNo, workerName: r.workerName, employerName: r.employerName };
+      r.months.forEach((entries, i) => { flat[`m${i + 1}`] = entries.reduce((s, e) => s + e.amount, 0); });
+      return flat;
+    });
+    exportEntityCSV(csvRows, CSV_FIELDS, `每月應收報表_${year}`);
   }
 
   return (
@@ -107,41 +115,63 @@ export default function MonthlyFeeReportPage() {
       <div className="page-header">
         <div>
           <h2>每月應收報表</h2>
-          <div className="page-desc">選擇月份，列出當月應收的服務費（月繳每月固定列入；年繳還沒收取的每個月都會列出提醒，點金額可標記已收/未收，會同步到收款紀錄頁面）</div>
+          <div className="page-desc">選擇年度，橫向列出每位工人 1 月到 12 月各自應收的服務費（月繳每月固定列入；年繳還沒收取的每個月都會列出金額提醒，點金額可標記已收/未收，會同步到收款紀錄頁面）</div>
         </div>
         <div className="row-actions">
           <button onClick={handleDownload}>下載總表</button>
         </div>
       </div>
       <div className="row-actions" style={{ marginBottom: 16, flexWrap: 'wrap' }}>
-        <span className="muted" style={{ fontSize: 13 }}>月份：</span>
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+        <span className="muted" style={{ fontSize: 13 }}>年度：</span>
+        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || new Date().getFullYear())} style={{ width: 90 }} />
       </div>
       <div className="card" style={{ overflowX: 'auto' }}>
-        <p className="muted" style={{ marginTop: 0 }}>{month} 共 {rows.length} 筆，合計 {total.toLocaleString()} 元（已收 {paidTotal.toLocaleString()} 元・未收 {unpaidTotal.toLocaleString()} 元）</p>
+        <p className="muted" style={{ marginTop: 0 }}>{year} 年全年合計 {grandTotal.toLocaleString()} 元</p>
         {loading ? <p className="muted">載入中…</p> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>工人編號</th><th>工人名稱</th><th>雇主名稱</th><th>國籍</th><th>項目</th><th>本月應收金額</th><th>狀態</th></tr></thead>
+            <thead>
+              <tr>
+                <th>工人編號</th><th>工人名稱</th><th>雇主名稱</th>
+                {MONTH_LABELS.map((label) => <th key={label}>{label}</th>)}
+              </tr>
+            </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td>{r.workerNo}</td>
                   <td>{r.workerName}</td>
                   <td>{r.employerName}</td>
-                  <td>{r.nationality}</td>
-                  <td>{r.source}</td>
-                  <td>
-                    {r.amountKey && canEditBilling ? (
-                      <button type="button" className={r.paid ? 'tag tag-green' : 'tag tag-grey'} onClick={() => togglePaid(r)}>
-                        {r.amount.toLocaleString()}
-                      </button>
-                    ) : r.amount.toLocaleString()}
-                  </td>
-                  <td>{r.amountKey ? (r.paid ? <span className="tag tag-green">已收</span> : <span className="tag tag-grey">未收</span>) : '—'}</td>
+                  {r.months.map((entries, i) => (
+                    <td key={i}>
+                      {entries.length === 0 ? '—' : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {entries.map((entry, j) => (
+                            entry.paid === null ? (
+                              <span key={j} className="muted" style={{ fontSize: 12 }}>{entry.label} {entry.amount.toLocaleString()}</span>
+                            ) : canEditBilling ? (
+                              <button key={j} type="button" className={entry.paid ? 'tag tag-green' : 'tag tag-grey'} onClick={() => togglePaid(entry, i)}>
+                                {entry.label} {entry.amount.toLocaleString()}
+                              </button>
+                            ) : (
+                              <span key={j} className={entry.paid ? 'tag tag-green' : 'tag tag-grey'}>{entry.label} {entry.amount.toLocaleString()}</span>
+                            )
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                  ))}
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} className="muted">這個月沒有應收的服務費</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={15} className="muted">沒有應收的服務費</td></tr>}
             </tbody>
+            {rows.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td colSpan={3}><strong>每月合計</strong></td>
+                  {monthTotals.map((total, i) => <td key={i}><strong>{total.toLocaleString()}</strong></td>)}
+                </tr>
+              </tfoot>
+            )}
           </table></div>
         )}
       </div>
