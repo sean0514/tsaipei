@@ -204,7 +204,9 @@ function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, on
 }
 
 // FIELDS 的八個欄位都集中在這個視窗一次編輯，按「編輯」才會開啟，不在表格裡直接編輯。
-function ArrangementFieldsModal({ initial, onCancel, onSave }) {
+// 另外多顯示一個「預估考試時間」(第一次入台時間+90天)，純粹顯示用、不可
+// 修改，方便填「考試時間」時對照考試機構公告的實際日期。
+function ArrangementFieldsModal({ initial, estimatedExamDate, onCancel, onSave }) {
   const [form, setForm] = useState(initial);
   return (
     <div className="modal-backdrop" onClick={onCancel}>
@@ -212,6 +214,10 @@ function ArrangementFieldsModal({ initial, onCancel, onSave }) {
         <h3>編輯測驗資料</h3>
         <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
           <div className="form-grid">
+            <label>
+              預估考試時間
+              <input type="date" value={estimatedExamDate || ''} disabled />
+            </label>
             {FIELDS.map((f) => (
               <label key={f.key}>
                 {f.label}
@@ -263,6 +269,12 @@ export default function LangExamArrangementPage() {
     const s = students.find((x) => x.id === id);
     const label = [s?.langProofType, s?.langProofLevel].filter(Boolean).join(' ');
     return label || '—';
+  };
+  // 編輯視窗裡「預估考試時間」顯示用，跟下面補跑考試時間預設值用的是同一套
+  // 算法(第一次入台時間+90天)，沒有第一次入台時間就沒有預估值。
+  const estimatedExamDateFor = (studentId) => {
+    const visa = visaRecords.find((v) => v.studentId === studentId);
+    return visa?.firstEntryDate ? addDays(visa.firstEntryDate, EXAM_DATE_DEFAULT_DAYS_AFTER_ENTRY) : '';
   };
 
   // 補跑：「學生資料」裡語文等級是 A1(含以下)或還沒填的學生，自動在這裡
@@ -418,7 +430,12 @@ export default function LangExamArrangementPage() {
         )
       )}
       {editingRow && (
-        <ArrangementFieldsModal initial={editingRow} onCancel={() => setEditingRow(null)} onSave={handleSaveFields} />
+        <ArrangementFieldsModal
+          initial={editingRow}
+          estimatedExamDate={estimatedExamDateFor(editingRow.studentId)}
+          onCancel={() => setEditingRow(null)}
+          onSave={handleSaveFields}
+        />
       )}
     </div>
   );
