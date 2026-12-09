@@ -222,8 +222,19 @@ export default function MonthlyBillingPage() {
   );
 }
 
+// 年繳服務費第一/二/三年金額欄位還是空的（還沒填過）時，打開編輯視窗就
+// 先帶入 2000 當預設值，省得每個新工人都要手動輸入；已經填過的工人
+// 金額維持原值，不會被蓋掉。
+function withDefaultAnnualAmounts(initial) {
+  const form = { ...initial };
+  ANNUAL_FEE_ITEMS.forEach((f) => {
+    if (!form[f.amountKey]) form[f.amountKey] = 2000;
+  });
+  return form;
+}
+
 function BillingFormModal({ initial, onCancel, onSave }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState(() => withDefaultAnnualAmounts(initial));
   const [paymentType, setPaymentType] = useState(PAYMENT_TYPES[0]);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
