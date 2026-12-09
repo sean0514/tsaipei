@@ -10,17 +10,31 @@ import { useColumnVisibility } from '../../lib/useColumnVisibility';
 import ColumnPicker from '../../components/ColumnPicker';
 import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
+import { newNoteId } from './ApplicationProgressPage';
 
-// 三年服務費各自有自己的收取時間（三年通常不是同一天收），辦件費也有
-// 自己的收取時間——收取時間用 <input type="date"> 直接選日期，不用猜
-// 是不是今天；金額欄位直接在表格裡輸入，不用另外開「編輯」視窗。
-const FEE_ITEMS = [
-  { amountKey: 'processingFeeAmount', dateKey: 'processingFeeDate', label: '辦件費' },
+// 辦件費改成可以自由新增多筆收款（訂金/尾款/其他各自金額＋收款日期），
+// 不是固定只有一筆——存在 processingFeePayments 陣列裡，陣列不能放進
+// CSV，所以不列進 CSV_FIELDS；重新匯入 CSV 時這欄會原封不動保留（見
+// useCsvOverwrite 的合併寫入邏輯），只有真的出現在 CSV 裡的欄位才會被
+// 匯入的值覆蓋過去。
+const PAYMENT_TYPES = ['訂金', '尾款', '其他'];
+
+function sumPayments(payments) {
+  return (payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+}
+
+// 服務費收取方式分兩種：年繳沿用原本第一/二/三年各自金額＋收取時間；
+// 月繳只需要定義一個固定每月應收金額（不是每月打勾的收款紀錄），產出
+// 報表時月繳工人每個月都算這筆金額。舊資料沒有 serviceFeeMode 欄位，
+// 當成年繳（原本資料本來就是填在第一/二/三年欄位）。
+const SIMPLE_FEE_ITEMS = [
   { amountKey: 'foreignFeeAmount', dateKey: 'foreignFeeDate', label: '國外費用' },
+  { amountKey: 'salesBonusAmount', dateKey: 'salesBonusDate', label: '業務獎金' },
+];
+const ANNUAL_FEE_ITEMS = [
   { amountKey: 'year1ServiceFeeAmount', dateKey: 'year1ServiceFeeDate', label: '第一年服務費' },
   { amountKey: 'year2ServiceFeeAmount', dateKey: 'year2ServiceFeeDate', label: '第二年服務費' },
   { amountKey: 'year3ServiceFeeAmount', dateKey: 'year3ServiceFeeDate', label: '第三年服務費' },
-  { amountKey: 'salesBonusAmount', dateKey: 'salesBonusDate', label: '業務獎金' },
 ];
 
 const LIST_COLUMNS = [
@@ -28,10 +42,11 @@ const LIST_COLUMNS = [
   { key: 'workerName', label: '工人名稱' },
   { key: 'employerName', label: '雇主名稱' },
   { key: 'entryDate', label: '入境時間' },
-  { key: 'processingFeeAmount', label: '辦件費金額' },
-  { key: 'processingFeeDate', label: '收取時間' },
+  { key: 'processingFeeTotal', label: '辦件費金額' },
   { key: 'foreignFeeAmount', label: '國外費用' },
   { key: 'foreignFeeDate', label: '收取時間' },
+  { key: 'serviceFeeModeLabel', label: '服務費收取方式' },
+  { key: 'monthlyServiceFeeAmount', label: '每月應收金額' },
   { key: 'year1ServiceFeeAmount', label: '第一年服務費' },
   { key: 'year1ServiceFeeDate', label: '收取時間' },
   { key: 'year2ServiceFeeAmount', label: '第二年服務費' },
@@ -43,51 +58,20 @@ const LIST_COLUMNS = [
   { key: 'notes', label: '備註' },
 ];
 
-// CSV 只帶得動實際存在文件裡的欄位，不包含 workerNo/workerName/employerName
-// 這些查表才算出來的顯示用欄位。id/workerId 永遠相同（文件 ID 就是
-// workerId），即使這個工人目前還沒有任何收款資料、文件根本不存在，匯出
-// 時也一定會帶上 workerId 當作 id——這樣重新匯入時才會準確寫回同一個
-// workerId 對應的文件，而不是變成一筆跟任何工人都兜不起來的新文件。
-// 表格裡哪些欄位是「金額」「收取時間」輸入框——只認真的費用項目（來自
-// FEE_ITEMS），不要用欄位名稱是不是以 Amount/Date 結尾去猜，不然「入境
-// 時間」（entryDate，來自申辦進度追蹤/已入台名單，這裡唯讀顯示用）這種
-// 單純顯示欄位會被誤判成收款紀錄自己的收取時間輸入框，寫壞資料。
-const AMOUNT_KEYS = new Set(FEE_ITEMS.map((f) => f.amountKey));
-const DATE_KEYS = new Set(FEE_ITEMS.map((f) => f.dateKey));
+const AMOUNT_KEYS = new Set([
+  'processingFeeTotal', 'monthlyServiceFeeAmount',
+  ...SIMPLE_FEE_ITEMS.map((f) => f.amountKey),
+  ...ANNUAL_FEE_ITEMS.map((f) => f.amountKey),
+]);
 
 const CSV_FIELDS = [
   { key: 'id', label: 'ID' }, { key: 'workerId', label: '人員ID' },
-  ...FEE_ITEMS.flatMap((f) => [{ key: f.amountKey, label: `${f.label}金額`, type: 'number' }, { key: f.dateKey, label: `${f.label}收取時間`, type: 'date' }]),
+  ...SIMPLE_FEE_ITEMS.flatMap((f) => [{ key: f.amountKey, label: `${f.label}金額`, type: 'number' }, { key: f.dateKey, label: `${f.label}收取時間`, type: 'date' }]),
+  { key: 'serviceFeeMode', label: '服務費收取方式' },
+  { key: 'monthlyServiceFeeAmount', label: '每月應收金額', type: 'number' },
+  ...ANNUAL_FEE_ITEMS.flatMap((f) => [{ key: f.amountKey, label: `${f.label}金額`, type: 'number' }, { key: f.dateKey, label: `${f.label}收取時間`, type: 'date' }]),
   { key: 'notes', label: '備註' }, { key: 'confirmedClosed', label: '已結案' },
 ];
-
-// 金額欄位直接在表格裡輸入——如果直接把 value 綁定遠端資料、每打一個字
-// 就送出去，打字途中 Firestore 回傳的新快照會把輸入框的值蓋掉、游標
-// 也會跳掉；改成先用本地 state 暫存使用者正在打的內容，放開焦點
-// （onBlur）才真的寫回去。呼叫端在 key 帶入目前的遠端值，遠端值真的
-// 變動時（例如換了別人編輯）元件會重新掛載、本地暫存值才會跟著重置，
-// 不需要額外用 effect 去同步。
-// 故意不用 <input type="number">：瀏覽器對這種輸入框的「合法值」判斷
-// 很嚴格，中文輸入法或某些鍵盤打出來的全形數字之類不符合它認定格式的
-// 字元，會直接把 value 清成空字串——使用者會看到剛打的字立刻消失，連
-// 打都打不進去，不是存檔失敗。改用一般文字輸入框＋inputMode="decimal"
-// （手機會喚出數字鍵盤，但不會幫忙擋字元），輸入什麼就顯示什麼。
-function AmountCell({ value, onCommit, editable }) {
-  const [draft, setDraft] = useState(value ?? '');
-  if (!editable) return <td>{value ? Number(value).toLocaleString() : '—'}</td>;
-  return (
-    <td>
-      <input
-        type="text"
-        inputMode="decimal"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => { if (draft !== (value ?? '')) onCommit(draft); }}
-        style={{ width: 100 }}
-      />
-    </td>
-  );
-}
 
 export default function MonthlyBillingPage() {
   const { system, role, overrides } = useOutletContext();
@@ -112,20 +96,9 @@ export default function MonthlyBillingPage() {
   // 名單自動帶入：直接拿「申辦進度追蹤」+「已入台名單」目前有哪些工人
   // 當清單，不另外複製一份、也不需要任何背景寫入去保持兩邊同步——工人
   // 只要還在這兩份名單任一份裡，就一定會出現在這裡；來源那邊把人刪掉，
-  // 這裡也會自動跟著消失，完全不會有「兩份資料對不起來」或「自動建立/
-  // 清理互相競爭」的問題，畫面自然不會無緣無故跳動。
-  // 已入台名單本來就是申辦進度追蹤案件送工後自動複製過去的一份（兩邊
-  // 多半會是同一個工人），但已入台名單也可以直接手動新增、不一定有對應
-  // 的申辦進度追蹤案件——兩份都要看，同一個工人只在申辦進度追蹤出現
-  // 的話用那一筆，兩邊都有就以申辦進度追蹤優先，確保同一個工人只會在
-  // 這裡出現一次。
-  // 每位工人填過的金額/收取時間/備註另外存在 yujian_placementBilling，
-  // 文件 ID 固定用 workerId；還沒填過的工人那份文件根本不存在，用預設
-  // 空值顯示就好，不用特地去建立一筆空白紀錄。
-  // 申辦進度追蹤/已入台名單的案件不一定都有連結到工人編號（手動新增、
-  // 還沒選定工人的案件也可以先建立），這種案件不能直接被排除在收款
-  // 紀錄之外——沒有 workerId 時改用這筆案件自己的文件 ID 當作識別鍵，
-  // 一樣能單獨記錄金額/收取時間，只是工人名稱/編號會顯示未設定。
+  // 這裡也會自動跟著消失。同一個工人兩邊都有的話以申辦進度追蹤優先，
+  // 確保同一個工人只出現一次。沒有連結工人編號的案件改用案件自己的
+  // 文件 ID 當識別鍵，一樣能單獨記錄收款資料。
   const billingByWorker = new Map(billingDocs.map((d) => [d.id, d]));
   const progressByWorker = new Map();
   [...progress, ...arrivedList].forEach((p) => {
@@ -157,8 +130,12 @@ export default function MonthlyBillingPage() {
       const p = progressByWorker.get(workerId);
       const b = billingByWorker.get(workerId) || {};
       const w = workerById(workerId);
+      const serviceFeeMode = b.serviceFeeMode === 'monthly' ? 'monthly' : 'annual';
       return {
         id: workerId, workerId, ...b,
+        serviceFeeMode,
+        serviceFeeModeLabel: serviceFeeMode === 'monthly' ? '月繳' : '年繳',
+        processingFeeTotal: sumPayments(b.processingFeePayments),
         workerNo: workerLabel(w),
         workerName: w?.chineseName || w?.originalName || '(未設定)',
         employerName: p.employerName || '(未設定)',
@@ -173,18 +150,30 @@ export default function MonthlyBillingPage() {
   items.forEach((r) => { (groups[r.nationality] ||= []).push(r); });
   const nationalities = Object.keys(groups).sort((a, b) => a.localeCompare(b));
 
+  function cellValue(r, key) {
+    if (key === 'year1ServiceFeeAmount' || key === 'year1ServiceFeeDate'
+      || key === 'year2ServiceFeeAmount' || key === 'year2ServiceFeeDate'
+      || key === 'year3ServiceFeeAmount' || key === 'year3ServiceFeeDate') {
+      if (r.serviceFeeMode === 'monthly') return '—';
+    }
+    if (key === 'monthlyServiceFeeAmount' && r.serviceFeeMode !== 'monthly') return '—';
+    const value = r[key];
+    if (AMOUNT_KEYS.has(key)) return value ? Number(value).toLocaleString() : '—';
+    return value || '—';
+  }
+
   return (
     <div className="content">
       <div className="page-header">
         <div>
           <h2>收款紀錄</h2>
-          <div className="page-desc">依國籍分類，自動帶入「申辦進度追蹤」目前的工人名單，記錄每位工人的辦件費與第一/二/三年服務費{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依國籍分類，自動帶入「申辦進度追蹤」目前的工人名單，記錄每位工人的辦件費、服務費與業務獎金{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <ImportExportButtons rows={items} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
         </div>
       </div>
-      {canEditPage && <p className="split-note">名單依「申辦進度追蹤」「已入台名單」目前的工人自動帶入，不需要另外新增或同步；工人在這兩份名單裡都被刪除，這裡也會自動跟著消失。按過「結案」的紀錄會從清單消失（資料還在），勾「顯示已結案」可以找回來並按「復原」。「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」欄位）；上傳後會完全取代目前所有收款紀錄，請先下載備份再匯入。</p>}
+      {canEditPage && <p className="split-note">名單依「申辦進度追蹤」「已入台名單」目前的工人自動帶入，不需要另外新增或同步；工人在這兩份名單裡都被刪除，這裡也會自動跟著消失。按「編輯」可以新增/刪除辦件費收款、設定服務費收取方式與金額。按過「結案」的紀錄會從清單消失（資料還在），勾「顯示已結案」可以找回來並按「復原」。「匯入資料」需使用「下載完整資料」產生的 CSV 檔案編輯（保留「人員ID」欄位），辦件費收款明細不會出現在 CSV 裡、重新匯入後仍會保留；上傳後會完全取代目前所有收款紀錄的其他欄位，請先下載備份再匯入。</p>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <input placeholder="搜尋工人編號、工人名稱或雇主名稱" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
         <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -204,31 +193,7 @@ export default function MonthlyBillingPage() {
                   <tbody>
                     {groups[nationality].map((r) => (
                       <tr key={r.id}>
-                        {columns.map((c) => {
-                          if (AMOUNT_KEYS.has(c.key)) {
-                            return (
-                              <AmountCell
-                                key={`${c.key}-${r[c.key] ?? ''}`}
-                                value={r[c.key]}
-                                editable={canEditPage}
-                                onCommit={(v) => upsert(r.workerId, { [c.key]: v })}
-                              />
-                            );
-                          }
-                          if (DATE_KEYS.has(c.key)) {
-                            return (
-                              <td key={c.key}>
-                                {canEditPage ? (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                    <input type="date" value={r[c.key] || ''} onChange={(e) => upsert(r.workerId, { [c.key]: e.target.value })} />
-                                    {r[c.key] && <button onClick={() => upsert(r.workerId, { [c.key]: '' })}>清除</button>}
-                                  </div>
-                                ) : (r[c.key] || '未收取')}
-                              </td>
-                            );
-                          }
-                          return <td key={c.key}>{r[c.key] || '—'}</td>;
-                        })}
+                        {columns.map((c) => <td key={c.key}>{cellValue(r, c.key)}</td>)}
                         {canEditPage && (
                           <td className="row-actions">
                             <button onClick={() => setEditing(r)}>編輯</button>
@@ -254,17 +219,83 @@ export default function MonthlyBillingPage() {
 
 function BillingFormModal({ initial, onCancel, onSave }) {
   const [form, setForm] = useState(initial);
+  const [paymentType, setPaymentType] = useState(PAYMENT_TYPES[0]);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
 
   function setField(key, value) {
     setForm({ ...form, [key]: value });
   }
+
+  function addPayment() {
+    if (!paymentAmount) return;
+    const payment = { id: newNoteId(), type: paymentType, amount: paymentAmount, date: paymentDate };
+    setForm({ ...form, processingFeePayments: [...(form.processingFeePayments || []), payment] });
+    setPaymentAmount('');
+  }
+
+  function removePayment(paymentId) {
+    setForm({ ...form, processingFeePayments: (form.processingFeePayments || []).filter((p) => p.id !== paymentId) });
+  }
+
+  const payments = (form.processingFeePayments || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const serviceFeeMode = form.serviceFeeMode === 'monthly' ? 'monthly' : 'annual';
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3>編輯收款紀錄 — {form.workerNo} {form.workerName}（雇主：{form.employerName}）</h3>
         <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
-          {FEE_ITEMS.map((f) => (
+          <h4>辦件費</h4>
+          <ul className="note-list">
+            {payments.map((p) => (
+              <li key={p.id}>
+                <div className="row-actions">
+                  <span>{p.date}</span>
+                  <span className="tag tag-grey">{p.type}</span>
+                  <span style={{ flex: 1 }}>{Number(p.amount).toLocaleString()}</span>
+                  <button type="button" className="danger" onClick={() => removePayment(p.id)}>刪除</button>
+                </div>
+              </li>
+            ))}
+            {payments.length === 0 && <li className="muted">尚無辦件費收款</li>}
+          </ul>
+          <div className="row-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
+            <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)}>
+              {PAYMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <input type="text" inputMode="decimal" placeholder="金額" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} style={{ width: 100 }} />
+            <input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
+            <button type="button" onClick={addPayment}>+ 新增收款</button>
+          </div>
+
+          {SIMPLE_FEE_ITEMS.map((f) => (
+            <div key={f.amountKey}>
+              <h4>{f.label}</h4>
+              <div className="form-grid">
+                <label>
+                  金額
+                  <input type="text" inputMode="decimal" value={form[f.amountKey] || ''} onChange={(e) => setField(f.amountKey, e.target.value)} />
+                </label>
+                <label>
+                  收取時間
+                  <input type="date" value={form[f.dateKey] || ''} onChange={(e) => setField(f.dateKey, e.target.value)} />
+                </label>
+              </div>
+            </div>
+          ))}
+
+          <h4>服務費收取方式</h4>
+          <div className="row-actions" style={{ marginBottom: 12 }}>
+            <label><input type="radio" name="serviceFeeMode" checked={serviceFeeMode === 'annual'} onChange={() => setField('serviceFeeMode', 'annual')} /> 年繳</label>
+            <label><input type="radio" name="serviceFeeMode" checked={serviceFeeMode === 'monthly'} onChange={() => setField('serviceFeeMode', 'monthly')} /> 月繳</label>
+          </div>
+          {serviceFeeMode === 'monthly' ? (
+            <label style={{ display: 'block', marginBottom: 16 }}>
+              每月應收金額
+              <input type="text" inputMode="decimal" value={form.monthlyServiceFeeAmount || ''} onChange={(e) => setField('monthlyServiceFeeAmount', e.target.value)} />
+            </label>
+          ) : ANNUAL_FEE_ITEMS.map((f) => (
             <div key={f.amountKey}>
               <h4>{f.label}</h4>
               <div className="form-grid">

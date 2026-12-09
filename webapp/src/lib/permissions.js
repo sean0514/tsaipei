@@ -329,6 +329,7 @@ export const SYSTEMS = {
       postageFee: '郵資費用紀錄',
       placementFeeBilling: '安置人員請款',
       monthlyBilling: '收款紀錄',
+      monthlyFeeReport: '每月應收報表',
       users: '使用人員',
     },
     defaultPermissions: {
@@ -349,6 +350,7 @@ export const SYSTEMS = {
       postageFee: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit', 行政人員: 'edit', 會計人員: 'none' },
       placementFeeBilling: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'none', 會計人員: 'edit' },
       monthlyBilling: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'none', 會計人員: 'edit' },
+      monthlyFeeReport: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'none', 行政人員: 'none', 會計人員: 'view' },
       users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none', 行政人員: 'none', 會計人員: 'none' },
     },
   },
