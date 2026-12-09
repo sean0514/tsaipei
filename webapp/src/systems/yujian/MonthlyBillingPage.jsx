@@ -122,10 +122,15 @@ export default function MonthlyBillingPage() {
   // 每位工人填過的金額/收取時間/備註另外存在 yujian_placementBilling，
   // 文件 ID 固定用 workerId；還沒填過的工人那份文件根本不存在，用預設
   // 空值顯示就好，不用特地去建立一筆空白紀錄。
+  // 申辦進度追蹤/已入台名單的案件不一定都有連結到工人編號（手動新增、
+  // 還沒選定工人的案件也可以先建立），這種案件不能直接被排除在收款
+  // 紀錄之外——沒有 workerId 時改用這筆案件自己的文件 ID 當作識別鍵，
+  // 一樣能單獨記錄金額/收取時間，只是工人名稱/編號會顯示未設定。
   const billingByWorker = new Map(billingDocs.map((d) => [d.id, d]));
   const progressByWorker = new Map();
-  [...progress, ...arrivedList].filter((p) => p.workerId).forEach((p) => {
-    if (!progressByWorker.has(p.workerId)) progressByWorker.set(p.workerId, p);
+  [...progress, ...arrivedList].forEach((p) => {
+    const key = p.workerId || p.id;
+    if (!progressByWorker.has(key)) progressByWorker.set(key, p);
   });
 
   function upsert(workerId, patch) {
