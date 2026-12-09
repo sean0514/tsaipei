@@ -108,8 +108,9 @@ async function syncDailyExpense(arrangement, ctx) {
 const PAYER_OPTIONS = ['', '廠商', '學生', '鈞羽'];
 const BILLER_OPTIONS = ['', '廠商', '學生'];
 
-// 直接編輯的欄位（日期/數字/文字），依序顯示；是否報考/是否繳費是勾選框、
-// 付款人/請款人是下拉選單，各自另外處理。
+// 這些欄位（日期/數字/文字）都改成按「編輯」開啟視窗編輯（見下面
+// ArrangementFieldsModal），不在表格裡直接編輯；是否報考/是否繳費是勾選框、
+// 付款人/請款人是下拉選單，維持原本的表格內直接編輯。
 const FIELDS = [
   { key: 'registrationStart', label: '報名起', type: 'date' },
   { key: 'registrationEnd', label: '報名迄', type: 'date' },
@@ -142,7 +143,7 @@ function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
   return [p.projectCode, p.company, m.venue].filter(Boolean).join(' ') || '未指定客戶';
 }
 
-function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, onEdit, onRemove }) {
+function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, onEdit, onEditRow, onRemove }) {
   return (
     <div className="table-wrap sticky-header">
       <table>
@@ -164,11 +165,7 @@ function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, on
                 ) : (r.examRegistered ? '是' : '否')}
               </td>
               {FIELDS.map((f) => (
-                <td key={f.key}>
-                  {canEditPage ? (
-                    <input type={f.type} defaultValue={r[f.key] || ''} onBlur={(e) => onEdit(r.id, { [f.key]: e.target.value })} style={{ width: f.type === 'date' ? 130 : f.type === 'number' ? 80 : 110 }} />
-                  ) : (r[f.key] || '—')}
-                </td>
+                <td key={f.key}>{r[f.key] || '—'}</td>
               ))}
               <td>
                 {canEditPage ? (
@@ -191,7 +188,10 @@ function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, on
               </td>
               {canEditPage && (
                 <td>
-                  <button className="danger" onClick={() => onRemove(r.id)}>刪除</button>
+                  <div className="row-actions">
+                    <button onClick={() => onEditRow(r)}>編輯</button>
+                    <button className="danger" onClick={() => onRemove(r.id)}>刪除</button>
+                  </div>
                 </td>
               )}
             </tr>
@@ -199,6 +199,36 @@ function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, on
           {rows.length === 0 && <tr><td colSpan={FIELDS.length + 5 + (canEditPage ? 1 : 0)} className="muted">沒有資料</td></tr>}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+// FIELDS 的八個欄位都集中在這個視窗一次編輯，按「編輯」才會開啟，不在表格裡直接編輯。
+function ArrangementFieldsModal({ initial, onCancel, onSave }) {
+  const [form, setForm] = useState(initial);
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h3>編輯測驗資料</h3>
+        <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
+          <div className="form-grid">
+            {FIELDS.map((f) => (
+              <label key={f.key}>
+                {f.label}
+                <input
+                  type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                  value={form[f.key] || ''}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="row-actions">
+            <button type="submit" className="primary">儲存</button>
+            <button type="button" onClick={onCancel}>取消</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
@@ -214,6 +244,7 @@ export default function LangExamArrangementPage() {
   const { rows: visaRecords } = useCollection('tsaipei_inTaiwanVisa');
   const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
   const [q, setQ] = useState('');
+  const [editingRow, setEditingRow] = useState(null);
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_langExamArrangements', CSV_FIELDS, { entityLabel: '語文測驗安排', requiredKeys: ['studentId'], canEdit: canEditPage });
 
   const ctx = { matches, admittedList, positions };
@@ -330,6 +361,16 @@ export default function LangExamArrangementPage() {
     }
   }
 
+  // 編輯視窗按「儲存」：送出 FIELDS 的八個欄位；跟表格裡其他欄位的直接
+  // 編輯共用同一個 handleEdit，費用/考試時間改了一樣會觸發連動的日常
+  // 支出申請同步。
+  function handleSaveFields(form) {
+    const patch = {};
+    FIELDS.forEach((f) => { patch[f.key] = form[f.key] || ''; });
+    handleEdit(editingRow.id, patch);
+    setEditingRow(null);
+  }
+
   // 刪除整筆安排紀錄時，連動的日常支出申請(代墊費用/請款收入)也要一併清掉，
   // 不留孤兒紀錄。
   async function handleRemove(id) {
@@ -348,7 +389,7 @@ export default function LangExamArrangementPage() {
       <div className="page-header">
         <div>
           <h2>語文測驗安排</h2>
-          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；菲律賓國籍學生一律不列入；考試時間預設為第一次入台時間後 90 天，可自行修改；每一欄都可以直接編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；菲律賓國籍學生一律不列入；考試時間預設為第一次入台時間後 90 天，可自行修改；報名起/報名迄/考試時間/費用/考試地點/成績公告時間/報名帳號/密碼這幾個欄位要按「編輯」開啟視窗填寫，是否報考/是否繳費/付款人/請款人可以直接在表格裡編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
@@ -368,12 +409,16 @@ export default function LangExamArrangementPage() {
                   studentName={studentName}
                   studentLangLabel={studentLangLabel}
                   onEdit={handleEdit}
+                  onEditRow={setEditingRow}
                   onRemove={handleRemove}
                 />
               </div>
             ))}
           </div>
         )
+      )}
+      {editingRow && (
+        <ArrangementFieldsModal initial={editingRow} onCancel={() => setEditingRow(null)} onSave={handleSaveFields} />
       )}
     </div>
   );
