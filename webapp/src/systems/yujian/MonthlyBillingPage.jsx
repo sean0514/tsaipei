@@ -86,9 +86,10 @@ export default function MonthlyBillingPage() {
   const canEditPage = computeCanEdit(system, 'monthlyBilling', role, overrides);
   const canViewPage = computeCanView(system, 'monthlyBilling', role, overrides);
   const { rows: progress, loading: progressLoading } = useCollection('yujian_applicationProgress');
+  const { rows: arrivedList, loading: arrivedLoading } = useCollection('yujian_arrivedList');
   const { rows: billingDocs, loading: billingLoading } = useCollection('yujian_placementBilling');
   const { rows: workers, loading: workersLoading } = useCollection('yujian_workers');
-  const loading = progressLoading || billingLoading || workersLoading;
+  const loading = progressLoading || arrivedLoading || billingLoading || workersLoading;
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const { handleExport, handleImport } = useCsvOverwrite('yujian_placementBilling', CSV_FIELDS, { entityLabel: '收款紀錄', requiredKeys: ['workerId'], canEdit: canEditPage });
@@ -99,17 +100,22 @@ export default function MonthlyBillingPage() {
     return workers.find((w) => w.id === id);
   }
 
-  // 名單自動帶入：直接拿「申辦進度追蹤」目前有哪些工人當清單，不另外
-  // 複製一份、也不需要任何背景寫入去保持兩邊同步——工人只要還在申辦進度
-  // 追蹤裡，就一定會出現在這裡；申辦進度追蹤那邊把人刪掉，這裡也會自動
-  // 跟著消失，完全不會有「兩份資料對不起來」或「自動建立/清理互相競爭」
-  // 的問題，畫面自然不會無緣無故跳動。
+  // 名單自動帶入：直接拿「申辦進度追蹤」+「已入台名單」目前有哪些工人
+  // 當清單，不另外複製一份、也不需要任何背景寫入去保持兩邊同步——工人
+  // 只要還在這兩份名單任一份裡，就一定會出現在這裡；來源那邊把人刪掉，
+  // 這裡也會自動跟著消失，完全不會有「兩份資料對不起來」或「自動建立/
+  // 清理互相競爭」的問題，畫面自然不會無緣無故跳動。
+  // 已入台名單本來就是申辦進度追蹤案件送工後自動複製過去的一份（兩邊
+  // 多半會是同一個工人），但已入台名單也可以直接手動新增、不一定有對應
+  // 的申辦進度追蹤案件——兩份都要看，同一個工人只在申辦進度追蹤出現
+  // 的話用那一筆，兩邊都有就以申辦進度追蹤優先，確保同一個工人只會在
+  // 這裡出現一次。
   // 每位工人填過的金額/收取時間/備註另外存在 yujian_placementBilling，
   // 文件 ID 固定用 workerId；還沒填過的工人那份文件根本不存在，用預設
   // 空值顯示就好，不用特地去建立一筆空白紀錄。
   const billingByWorker = new Map(billingDocs.map((d) => [d.id, d]));
   const progressByWorker = new Map();
-  progress.filter((p) => p.workerId).forEach((p) => {
+  [...progress, ...arrivedList].filter((p) => p.workerId).forEach((p) => {
     if (!progressByWorker.has(p.workerId)) progressByWorker.set(p.workerId, p);
   });
 
