@@ -51,7 +51,7 @@ export const IMPLEMENTED_MODULES = {
   dormMgmt: ['dashboard', 'leases', 'remittance', 'users'],
   yujian: [
     'dashboard', 'workers', 'employers', 'matches', 'secondInterview', 'admitted', 'placementList',
-    'applicationProgress', 'expectedArrival', 'arrivedList', 'arrivedSummary', 'closedCases', 'meetings', 'dailyExpenseApplication', 'postageFee', 'placementFeeBilling', 'monthlyBilling', 'users',
+    'applicationProgress', 'expectedArrival', 'arrivedList', 'arrivedSummary', 'closedCases', 'meetings', 'dailyExpenseApplication', 'postageFee', 'placementFeeBilling', 'monthlyBilling', 'monthlyFeeReport', 'users',
   ],
   // 越南實習生系統：複製 tsaipei 架構，分頁依 tsaipei 的分批複製進度陸續加入
   // 這裡；還沒加進來的模組側邊欄一樣看得到，但連到「尚未建置」畫面。
@@ -130,7 +130,7 @@ const GROUP_SECTIONS = {
   yujian: [
     { label: '媒合紀錄', items: ['matches', 'secondInterview', 'admitted', 'placementList'] },
     { label: '申請表格', items: ['dailyExpenseApplication', 'postageFee'] },
-    { label: '會計專用', items: ['placementFeeBilling', 'monthlyBilling'] },
+    { label: '會計專用', items: ['placementFeeBilling', 'monthlyBilling', 'monthlyFeeReport'] },
   ],
   vietnam: [
     { label: '學生資料', items: ['unmatchedStudents', 'students', 'resumeLinks'] },
