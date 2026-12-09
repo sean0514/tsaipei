@@ -27,6 +27,7 @@ const LIST_COLUMNS = [
   { key: 'workerNo', label: '工人編號' },
   { key: 'workerName', label: '工人名稱' },
   { key: 'employerName', label: '雇主名稱' },
+  { key: 'entryDate', label: '入境時間' },
   { key: 'processingFeeAmount', label: '辦件費金額' },
   { key: 'processingFeeDate', label: '收取時間' },
   { key: 'foreignFeeAmount', label: '國外費用' },
@@ -47,6 +48,13 @@ const LIST_COLUMNS = [
 // workerId），即使這個工人目前還沒有任何收款資料、文件根本不存在，匯出
 // 時也一定會帶上 workerId 當作 id——這樣重新匯入時才會準確寫回同一個
 // workerId 對應的文件，而不是變成一筆跟任何工人都兜不起來的新文件。
+// 表格裡哪些欄位是「金額」「收取時間」輸入框——只認真的費用項目（來自
+// FEE_ITEMS），不要用欄位名稱是不是以 Amount/Date 結尾去猜，不然「入境
+// 時間」（entryDate，來自申辦進度追蹤/已入台名單，這裡唯讀顯示用）這種
+// 單純顯示欄位會被誤判成收款紀錄自己的收取時間輸入框，寫壞資料。
+const AMOUNT_KEYS = new Set(FEE_ITEMS.map((f) => f.amountKey));
+const DATE_KEYS = new Set(FEE_ITEMS.map((f) => f.dateKey));
+
 const CSV_FIELDS = [
   { key: 'id', label: 'ID' }, { key: 'workerId', label: '人員ID' },
   ...FEE_ITEMS.flatMap((f) => [{ key: f.amountKey, label: `${f.label}金額`, type: 'number' }, { key: f.dateKey, label: `${f.label}收取時間`, type: 'date' }]),
@@ -149,6 +157,7 @@ export default function MonthlyBillingPage() {
         workerNo: workerLabel(w),
         workerName: w?.chineseName || w?.originalName || '(未設定)',
         employerName: p.employerName || '(未設定)',
+        entryDate: p.entryDate || '',
         nationality: p.nationality || '未指定國籍',
       };
     })
@@ -191,7 +200,7 @@ export default function MonthlyBillingPage() {
                     {groups[nationality].map((r) => (
                       <tr key={r.id}>
                         {columns.map((c) => {
-                          if (c.key.endsWith('Amount')) {
+                          if (AMOUNT_KEYS.has(c.key)) {
                             return (
                               <AmountCell
                                 key={`${c.key}-${r[c.key] ?? ''}`}
@@ -201,7 +210,7 @@ export default function MonthlyBillingPage() {
                               />
                             );
                           }
-                          if (c.key.endsWith('Date')) {
+                          if (DATE_KEYS.has(c.key)) {
                             return (
                               <td key={c.key}>
                                 {canEditPage ? (
