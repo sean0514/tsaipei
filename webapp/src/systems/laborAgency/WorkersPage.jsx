@@ -100,11 +100,18 @@ export default function WorkersPage() {
   // 知道是改哪一筆配對的狀態。
   async function handleMoveStatus(worker, employerId, status) {
     const payload = { matchStatuses: withMatchStatus(worker, employerId, status), updatedAt: Date.now() };
-    // 從其他狀態改回「錄取」，等於那一筆配對重新開始整個流程，清掉下游
-    // 關卡留下的舊旗標，不然改回來後不會重新出現在文件追蹤。
-    const wasHired = matchStatusOf(worker, employerId) === MATCH_STATUSES[1];
+    // 從其他狀態改回「錄取」，清掉下游關卡留下的完成/移除旗標，不然改
+    // 回來後不會重新出現在文件追蹤。但已經填好的簽證文號/招募函/入境
+    // 航班資料（visaInfoMap/departureInfoMap）只有從「取消」「未通過」
+    // 改回「錄取」才代表真的是重新開始一輪全新流程才清掉；若原本是從
+    // 「面試」改回「錄取」（例如用「返回」退回面試改一下大頭照，再改回
+    // 錄取繼續走原本那一輪），不應該把已經填好的資料清掉，否則得重填
+    // 一次（使用者實際回報過這個問題）。
+    const previousStatus = matchStatusOf(worker, employerId);
+    const wasHired = previousStatus === MATCH_STATUSES[1];
+    const isFreshRestart = previousStatus === MATCH_STATUSES[2] || previousStatus === MATCH_STATUSES[3];
     if (status === MATCH_STATUSES[1] && !wasHired) {
-      Object.assign(payload, resetPipelineFlags(worker, employerId));
+      Object.assign(payload, resetPipelineFlags(worker, employerId, { clearInfo: isFreshRestart }));
     }
     await update(worker.id, payload);
     if (status === MATCH_STATUSES[1] && !wasHired) {
