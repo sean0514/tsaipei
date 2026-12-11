@@ -71,7 +71,7 @@ const FIELDS = [
   // 以下兩個欄位主要是元凱（越南系統）同步新增學生時帶過來的（見
   // lib/vietnamTsaipeiStudentSync.js），tsaipei 自己新增的學生這兩欄預設
   // 是空的，要填也可以直接在這裡編輯。
-  { key: 'hasCert', label: '是否有華語證照(元凱同步)', options: ['', '有', '已考試未領取證照', '無'] },
+  { key: 'hasCert', label: '語言類別(元凱同步)', options: ['', '有', '已考試未領取證照', '無'] },
   { key: 'desiredIndustries', label: '期望產業別(元凱同步)', type: 'tags' },
   { key: 'status', label: '狀態' },
   { key: 'notes', label: '備註' },
@@ -309,7 +309,7 @@ export default function StudentsPage() {
           <div className="table-wrap sticky-header"><table>
             <thead>
               <tr>
-                <th>姓名 / 國籍</th><th>年齡</th><th>學校 / 系所</th><th>電話</th><th>入境 / 離境</th><th>文件</th><th>是否有華語證照</th><th>報考時間</th><th>費用</th><th>成績公告時間</th><th>期望產業別</th><th>狀態</th><th>系統來源</th><th>建立時間</th>
+                <th>姓名 / 國籍</th><th>年齡</th><th>學校 / 系所</th><th>電話</th><th>入境 / 離境</th><th>文件</th><th>語言類別</th><th>證明等級</th><th>報考時間</th><th>費用</th><th>成績公告時間</th><th>期望產業別</th><th>狀態</th><th>系統來源</th><th>建立時間</th>
                 {canEditPage && <th></th>}
               </tr>
             </thead>
@@ -331,7 +331,8 @@ export default function StudentsPage() {
                     <td>{r.phone || '—'}</td>
                     <td>{r.firstEntryDate || '—'} ~ {r.firstExitDate || '—'}</td>
                     <td><span className={`tag ${doc.complete ? 'tag-green' : 'tag-amber'}`}>{doc.done}/{doc.total}</span></td>
-                    <td>{r.hasCert && r.hasCert !== '無' ? `${r.hasCert}${r.certType ? `（${r.certType} ${r.certLevel || ''}）` : ''}` : (r.hasCert === '無' ? '無' : '—')}</td>
+                    <td>{r.hasCert && r.hasCert !== '無' ? `${r.hasCert}${r.certType ? `（${r.certType}）` : ''}` : (r.hasCert === '無' ? '無' : '—')}</td>
+                    <td>{r.langProofLevel || '—'}</td>
                     <td>{exam ? (exam.examDate || '—') : ''}</td>
                     <td>{exam ? (exam.fee ? Number(exam.fee).toLocaleString() : '—') : ''}</td>
                     <td>{exam ? (exam.resultDate || '—') : ''}</td>
@@ -351,7 +352,7 @@ export default function StudentsPage() {
                   </tr>
                 );
               })}
-              {filtered.length === 0 && <tr><td colSpan={14} className="muted">沒有資料</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={15} className="muted">沒有資料</td></tr>}
             </tbody>
           </table></div>
         )}
@@ -386,7 +387,8 @@ function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
         )}
         <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
           <div className="form-grid">
-            {FIELDS.map((f) => (
+            {FIELDS.flatMap((f) => {
+              const field = (
               <label key={f.key}>
                 {f.label}
                 {f.key === 'status' ? (
@@ -428,7 +430,19 @@ function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
                   />
                 )}
               </label>
-            ))}
+              );
+              // 證明等級(certLevel)跟著語言能力證明等級(langProofLevel)自動帶入，
+              // 純顯示用、不可修改，避免兩邊資料不同步。
+              if (f.key === 'hasCert') {
+                return [field, (
+                  <label key="certLevel">
+                    證明等級
+                    <input type="text" value={form.langProofLevel || ''} disabled />
+                  </label>
+                )];
+              }
+              return [field];
+            })}
           </div>
           <div className="row-actions">
             <button type="submit" className="primary">儲存</button>
