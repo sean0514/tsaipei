@@ -68,10 +68,13 @@ const FIELDS = [
   { key: 'firstExitDate', label: '第一次離境日期', type: 'date' },
   { key: 'secondEntryDate', label: '第二次入境日期', type: 'date' },
   { key: 'secondExitDate', label: '第二次離境日期', type: 'date' },
-  // 以下兩個欄位主要是元凱（越南系統）同步新增學生時帶過來的（見
-  // lib/vietnamTsaipeiStudentSync.js），tsaipei 自己新增的學生這兩欄預設
-  // 是空的，要填也可以直接在這裡編輯。
-  { key: 'hasCert', label: '語言類別(元凱同步)', options: ['', '有', '已考試未領取證照', '無'] },
+  // hasCert 原本是元凱（越南/印尼系統）同步新增學生時帶過來的「是否有
+  // 華語證照」欄位，同步時已經換算成「語言能力證明類別」(langProofType)
+  // 寫回去了（見 lib/vietnamTsaipeiStudentSync.js／lib/indonesiaTsaipeiStudentSync.js），
+  // 這裡顯示的「語言類別」改成直接跟著 langProofType 自動帶入(含自行輸入
+  // 的自訂類別)，不用分開維護兩個欄位；hasCert 本身的原始值還是留著存
+  // 檔，單純不在這裡顯示/編輯。
+  { key: 'hasCert', label: '語言類別' },
   { key: 'desiredIndustries', label: '期望產業別(元凱同步)', type: 'tags' },
   { key: 'status', label: '狀態' },
   { key: 'notes', label: '備註' },
@@ -331,7 +334,7 @@ export default function StudentsPage() {
                     <td>{r.phone || '—'}</td>
                     <td>{r.firstEntryDate || '—'} ~ {r.firstExitDate || '—'}</td>
                     <td><span className={`tag ${doc.complete ? 'tag-green' : 'tag-amber'}`}>{doc.done}/{doc.total}</span></td>
-                    <td>{r.hasCert && r.hasCert !== '無' ? `${r.hasCert}${r.certType ? `（${r.certType}）` : ''}` : (r.hasCert === '無' ? '無' : '—')}</td>
+                    <td>{r.langProofType || '—'}</td>
                     <td>{r.langProofLevel || '—'}</td>
                     <td>{exam ? (exam.examDate || '—') : ''}</td>
                     <td>{exam ? (exam.fee ? Number(exam.fee).toLocaleString() : '—') : ''}</td>
@@ -411,6 +414,8 @@ function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
                       <input style={{ marginTop: 6 }} placeholder="自行輸入類別名稱" value={form.langProofType || ''} onChange={(e) => setForm({ ...form, langProofType: e.target.value })} />
                     )}
                   </>
+                ) : f.key === 'hasCert' ? (
+                  <input type="text" value={form.langProofType || ''} disabled />
                 ) : f.options ? (
                   <select value={form[f.key] || ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
                     {f.options.map((o) => <option key={o} value={o}>{o || '請選擇'}</option>)}
