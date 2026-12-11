@@ -18,17 +18,36 @@ const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, 
 const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
 function DateTime24Input({ value, onChange }) {
-  const [datePart, timePart] = (value || '').split('T');
-  const [hour, minute] = (timePart || '').split(':');
+  // 日期/時/分各自存成獨立的 state，不是直接從 value 拆解——不然沒先選
+  // 日期就先點「時」「分」，因為還沒有日期可以組合，整個下拉選單被鎖
+  // 死不能選（disabled），點了沒反應，使用者會以為選單壞掉。改成三個
+  // 都能任意順序先選，等三個都選了才組成完整的 "YYYY-MM-DDTHH:mm" 存
+  // 回去；只要有一個還沒選齊，就先不通知上層存檔，但畫面上使用者選過
+  // 的還是會顯示出來。
+  const initialParts = (value || '').split('T');
+  const initialTime = (initialParts[1] || '').split(':');
+  const [date, setDate] = useState(initialParts[0] || '');
+  const [hour, setHour] = useState(initialTime[0] || '');
+  const [minute, setMinute] = useState(initialTime[1] || '');
 
+  function commit(nextDate, nextHour, nextMinute) {
+    if (nextDate && nextHour && nextMinute) {
+      onChange(`${nextDate}T${nextHour}:${nextMinute}`);
+    } else if (!nextDate) {
+      onChange('');
+    }
+  }
   function handleDateChange(newDate) {
-    onChange(newDate ? `${newDate}T${hour || '00'}:${minute || '00'}` : '');
+    setDate(newDate);
+    commit(newDate, hour, minute);
   }
   function handleHourChange(newHour) {
-    if (datePart) onChange(`${datePart}T${newHour}:${minute || '00'}`);
+    setHour(newHour);
+    commit(date, newHour, minute);
   }
   function handleMinuteChange(newMinute) {
-    if (datePart) onChange(`${datePart}T${hour || '00'}:${newMinute}`);
+    setMinute(newMinute);
+    commit(date, hour, newMinute);
   }
 
   // 外層 .form-grid 的全域樣式會把裡面的 select 都強制設成 width:100%，
@@ -38,13 +57,13 @@ function DateTime24Input({ value, onChange }) {
   const selectStyle = { width: 60, flex: '0 0 auto' };
   return (
     <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-      <input type="date" value={datePart || ''} onChange={(e) => handleDateChange(e.target.value)} style={{ width: 150, flex: '0 0 auto' }} />
-      <select value={hour || ''} onChange={(e) => handleHourChange(e.target.value)} disabled={!datePart} style={selectStyle}>
+      <input type="date" value={date} onChange={(e) => handleDateChange(e.target.value)} style={{ width: 150, flex: '0 0 auto' }} />
+      <select value={hour} onChange={(e) => handleHourChange(e.target.value)} style={selectStyle}>
         <option value="" disabled>時</option>
         {HOUR_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
       </select>
       :
-      <select value={minute || ''} onChange={(e) => handleMinuteChange(e.target.value)} disabled={!datePart} style={selectStyle}>
+      <select value={minute} onChange={(e) => handleMinuteChange(e.target.value)} style={selectStyle}>
         <option value="" disabled>分</option>
         {MINUTE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
       </select>
