@@ -320,7 +320,12 @@ function ProcessView({ workers, employers, canEditPage, onMoveStatus, onEdit, on
                       lang={lang}
                     />
                   </td>
-                  {canEditPage && <td><button className="danger" onClick={() => onRemove(w, rowEmployerId)}>{t('刪除', lang)}</button></td>}
+                  {canEditPage && (
+                    <td className="row-actions">
+                      <button onClick={() => onEdit(w)}>{t('編輯', lang)}</button>
+                      <button className="danger" onClick={() => onRemove(w, rowEmployerId)}>{t('刪除', lang)}</button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -359,7 +364,7 @@ function ProcessView({ workers, employers, canEditPage, onMoveStatus, onEdit, on
 // parseJobs，跟 ResumeInternalFields），資料自動帶入移工名冊已經填好的
 // 內容，不是另一份獨立、對不上的簡化表單；另外加上護照效期跟角色指派
 // 這幾個移工名冊沒有、案件管理才需要的欄位（CASE_FIELDS）。
-function WorkerFormModal({ initial, employers, users, onCancel, onSave, onRemove, lang, role }) {
+export function WorkerFormModal({ initial, employers, users, onCancel, onSave, onRemove, lang, role }) {
   // 舊資料相容：舊版表單只有 name/vietnameseName 兩個姓名欄位，沒有拆成
   // 履歷表的越文姓名/中文姓名，中文姓名欄位沒資料時退回用 name 補上。
   const [form, setForm] = useState({ ...initial, chineseName: initial.chineseName || initial.name || '' });

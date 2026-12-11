@@ -4,6 +4,7 @@ import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
 import { DOCS_CHECKLIST, SOUTH_VIETNAM_EXTRA_NOTE, requiredDocsDone, employerLabel, workerEmployerIds, isHired, getPairFlag, withPairFlag, MATCH_STATUSES, withMatchStatus } from './constants';
+import { WorkerFormModal } from './WorkersPage';
 
 const REQUIRED_COUNT = DOCS_CHECKLIST.filter((d) => d.required).length;
 const UNSET_AGENCY = '__unset_agency__';
@@ -19,7 +20,18 @@ export default function DocsChecklistPage() {
   const canEditPage = computeCanEdit(system, 'docsChecklist', role, overrides);
   const { rows: workers, loading, update } = useCollection('laborAgency_workers');
   const { rows: employers } = useCollection('laborAgency_employers');
+  const { rows: users } = useCollection('laborAgency_users');
   const [editing, setEditing] = useState(null);
+  // 跟「編輯文件」(DocsFormModal) 分開——這個是完整的移工資料編輯表單，
+  // 跟移工管理頁面 (WorkersPage.jsx) 共用同一個 WorkerFormModal，不用
+  // 切換到移工管理頁面才能改履歷本身的內容。
+  const [editingWorker, setEditingWorker] = useState(null);
+
+  async function handleSaveWorker(data) {
+    const { id, ...rest } = data;
+    await update(id, { ...rest, updatedAt: Date.now() });
+    setEditingWorker(null);
+  }
 
   const employerOf = (id) => employers.find((e) => e.id === id);
   const rows = workers
@@ -91,6 +103,7 @@ export default function DocsChecklistPage() {
                           {canEditPage && (
                             <td className="row-actions">
                               <button onClick={() => setEditing(w)}>{t('編輯文件', lang)}</button>
+                              <button onClick={() => setEditingWorker(w)}>{t('編輯資料', lang)}</button>
                               <button className="primary" onClick={() => handleComplete(w, employerId)}>{t('完成', lang)}</button>
                               <button onClick={() => handleBack(w, employerId)}>{t('返回', lang)}</button>
                               <button className="danger" onClick={() => handleRemove(w, employerId)}>{t('刪除', lang)}</button>
@@ -112,6 +125,18 @@ export default function DocsChecklistPage() {
           onCancel={() => setEditing(null)}
           onSave={async (data) => { await update(editing.id, data); setEditing(null); }}
           lang={lang}
+        />
+      )}
+      {editingWorker && (
+        <WorkerFormModal
+          initial={editingWorker}
+          employers={employers}
+          users={users}
+          onCancel={() => setEditingWorker(null)}
+          onSave={handleSaveWorker}
+          onRemove={null}
+          lang={lang}
+          role={role}
         />
       )}
     </div>
