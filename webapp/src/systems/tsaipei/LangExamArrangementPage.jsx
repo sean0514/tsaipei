@@ -143,6 +143,20 @@ function studentCompanyLabel(studentId, { matches, admittedList, positions }) {
   return [p.projectCode, p.company, m.venue].filter(Boolean).join(' ') || '未指定客戶';
 }
 
+// 回傳學生目前媒合職缺的產業別(跟 studentCompanyLabel 同一套抓法)，用於
+// 排除飯店業的學生(飯店業不需要安排語文測驗)。
+function studentIndustry(studentId, { matches, admittedList, positions }) {
+  const admitted = admittedList.find((a) => {
+    const m = matches.find((mm) => mm.id === a.matchId);
+    return m && m.studentId === studentId;
+  });
+  let m = admitted ? matches.find((mm) => mm.id === admitted.matchId) : null;
+  if (!m) m = matches.find((x) => x.studentId === studentId);
+  if (!m) return '';
+  const p = positions.find((pp) => pp.id === m.positionId);
+  return p?.industry || '';
+}
+
 function ArrangementTable({ rows, canEditPage, studentName, studentLangLabel, onEdit, onEditRow, onRemove }) {
   return (
     <div className="table-wrap sticky-header">
@@ -258,10 +272,11 @@ export default function LangExamArrangementPage() {
   // 語文等級(A1 含以下，或還沒填等級)才需要安排考試；一旦學生資料的等級
   // 改成 A2 以上，就代表語言能力已達標，自動從這個頁面消失，不用手動刪除。
   // 菲律賓籍學生母語已經是英語系國家慣用的語言能力證明體系，不需要安排這裡
-  // 的語文測驗，一律排除。
+  // 的語文測驗，一律排除。飯店業的實習單位不需要安排語文測驗，一律排除。
   const needsExam = (id) => {
     const s = students.find((x) => x.id === id);
     if (s?.nationality === '菲律賓') return false;
+    if (studentIndustry(id, ctx) === '飯店業') return false;
     const level = s?.langProofLevel || '';
     return level !== 'A2' && level !== 'B1';
   };
@@ -401,7 +416,7 @@ export default function LangExamArrangementPage() {
       <div className="page-header">
         <div>
           <h2>語文測驗安排</h2>
-          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；菲律賓國籍學生一律不列入；考試時間預設為第一次入台時間後 90 天，可自行修改；報名起/報名迄/考試時間/費用/考試地點/成績公告時間/報名帳號/密碼這幾個欄位要按「編輯」開啟視窗填寫，是否報考/是否繳費/付款人/請款人可以直接在表格裡編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依實習單位分類；「學生資料」語文能力證明等級 A1(含以下)或還沒填等級的學生會自動列入，改成 A2 以上代表已達標、自動從清單消失；菲律賓國籍學生一律不列入；飯店業實習單位的學生一律不列入；考試時間預設為第一次入台時間後 90 天，可自行修改；報名起/報名迄/考試時間/費用/考試地點/成績公告時間/報名帳號/密碼這幾個欄位要按「編輯」開啟視窗填寫，是否報考/是否繳費/付款人/請款人可以直接在表格裡編輯；請款人選擇「廠商」或「學生」時，費用會自動列入損益與對應的請款計算；請款人沒選、付款人選「鈞羽」時，費用直接列入公司損益；對應的日常支出申請審核通過後，這裡的「是否繳費」會自動勾選{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <ImportExportButtons rows={rows} onExport={handleExport} onImport={handleImport} canEdit={canEditPage} />
