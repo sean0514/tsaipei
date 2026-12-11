@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -124,6 +124,22 @@ export default function ExpectedArrivalPage() {
   const ctx = { matches, admittedList, positions };
   const studentById = (id) => students.find((s) => s.id === id);
   const today = new Date().toISOString().slice(0, 10);
+
+  // 補跑：體檢費用/接機及住宿費用已填、請款對象選「實習單位」、但還沒有連動
+  // 建立日常支出申請的紀錄(例如資料是在自動連動上線前填的，只有存檔那一刻
+  // 才會觸發連動)，這裡在每次資料變動時檢查一次補建，不用使用者重新打開
+  // 編輯視窗存檔一次才能補上。
+  useEffect(() => {
+    if (!canEditPage) return;
+    visaRecords.forEach((v) => {
+      const needsSync = ARRIVAL_FEE_SYNC_ITEMS.some(({ feeKey, idKey }) => {
+        const fee = Number(v[feeKey]) || 0;
+        return fee > 0 && v.billTo === '實習單位' && !v[idKey];
+      });
+      if (needsSync) syncArrivalFeeExpenses(v, ctx);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visaRecords, canEditPage]);
 
   // 每個入境/離境時間各自獨立結案（結案狀態存在在台簽證追蹤同一筆紀錄裡，
   // 欄位名依日期欄位區分，例如 firstEntryDate 結案存成 firstEntryClosed），
@@ -256,7 +272,7 @@ export default function ExpectedArrivalPage() {
       <div className="page-header">
         <div>
           <h2>預計入台/離台</h2>
-          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，是否列入客戶請款可以直接在表格裡勾選{!canSee && '（唯讀）'}</div>
+          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，請款對象選「實習單位」時會自動連動建立/更新日常支出申請跟對應客戶請款；是否列入客戶請款可以直接在表格裡勾選{!canSee && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 顯示已結案</label>
