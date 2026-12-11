@@ -53,11 +53,15 @@ function DateTime24Input({ value, onChange }) {
   // 外層 .form-grid 的全域樣式會把裡面的 select 都強制設成 width:100%，
   // 在這個橫向排列的小方框裡會把「時」「分」兩個下拉選單擠到看不見
   // 選的是哪個數字（只剩一個箭頭），所以這裡用行內樣式蓋掉寬度，固定
-  // 大小、不讓 flex 容器把它們壓扁。
-  const selectStyle = { width: 60, flex: '0 0 auto' };
+  // 大小、不讓 flex 容器把它們壓扁。另外手機窄螢幕時，.form-grid 一欄
+  // 的寬度常常塞不下日期＋時＋分三個元件並排，會被擠出欄位外變成看不到
+  // 、點不到（使用者實際回報過分鐘選單點不到）——用 flexWrap 讓日期
+  // 欄位自己獨佔一行（flex-basis 100%），時/分擠不下時自動換到下一行，
+  // 不會被裁掉或跑到看不見的地方。
+  const selectStyle = { width: 64, flex: '0 0 auto' };
   return (
-    <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-      <input type="date" value={date} onChange={(e) => handleDateChange(e.target.value)} style={{ width: 150, flex: '0 0 auto' }} />
+    <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+      <input type="date" value={date} onChange={(e) => handleDateChange(e.target.value)} style={{ flex: '1 1 130px', minWidth: 130 }} />
       <select value={hour} onChange={(e) => handleHourChange(e.target.value)} style={selectStyle}>
         <option value="" disabled>時</option>
         {HOUR_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
@@ -240,8 +244,12 @@ function DepartureFormModal({ worker, employerId, onCancel, onSave, lang }) {
             <label>{t('航空公司', lang)}<input value={form.flightAirline} onChange={(e) => setForm({ ...form, flightAirline: e.target.value })} /></label>
             <label>{t('航班編號', lang)}<input value={form.flightNumber} onChange={(e) => setForm({ ...form, flightNumber: e.target.value })} /></label>
             <label>{t('出入境航廈', lang)}<input value={form.flightTerminal} onChange={(e) => setForm({ ...form, flightTerminal: e.target.value })} /></label>
-            <label>{t('班機時間', lang)}<DateTime24Input value={form.flightTime} onChange={(v) => setForm({ ...form, flightTime: v })} /></label>
-            <label>{t('抵達時間', lang)}<DateTime24Input value={form.arrivalTime} onChange={(v) => setForm({ ...form, arrivalTime: v })} /></label>
+            {/* 跨兩欄（gridColumn: '1 / -1'）：日期＋時＋分三個元件並排需要的
+                寬度，比 .form-grid 預設兩欄其中一欄的寬度還寬，塞在單欄裡
+                窄螢幕會被擠到看不到、點不到時/分選單（使用者實際回報過），
+                改成獨佔整行，兩欄寬度足夠三個元件排在同一行。 */}
+            <label style={{ gridColumn: '1 / -1' }}>{t('班機時間', lang)}<DateTime24Input value={form.flightTime} onChange={(v) => setForm({ ...form, flightTime: v })} /></label>
+            <label style={{ gridColumn: '1 / -1' }}>{t('抵達時間', lang)}<DateTime24Input value={form.arrivalTime} onChange={(v) => setForm({ ...form, arrivalTime: v })} /></label>
             <label>{t('車資費用', lang)}<input type="number" value={form.transportFee} onChange={(e) => setForm({ ...form, transportFee: e.target.value })} /></label>
             <label>{t('請款對象', lang)}<input value={form.billingParty} onChange={(e) => setForm({ ...form, billingParty: e.target.value })} /></label>
             <label>
