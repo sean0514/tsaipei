@@ -313,10 +313,11 @@ service cloud.firestore {
     // 越南端後續的影響。
     match /tsaipei_dailyExpenseApplications/{docId} {
       allow read: if tsIsMember() || vnIsMember();
-      allow create: if tsCanEdit('dailyExpenseApplication') || vnCanEdit('dailyExpenseApplication') || tsCanEdit('langExamArrangement');
+      allow create: if tsCanEdit('dailyExpenseApplication') || vnCanEdit('dailyExpenseApplication') || tsCanEdit('langExamArrangement') || tsCanEdit('vehiclePickup');
       allow update, delete: if (tsCanEdit('dailyExpenseApplication') &&
         (!(resource.data.status in ['已核准', '已匯款']) || tsRole() in ['系統管理員', '主管', '會計人員'])) ||
-        (tsCanEdit('langExamArrangement') && !(resource.data.status in ['已核准', '已匯款']));
+        (tsCanEdit('langExamArrangement') && !(resource.data.status in ['已核准', '已匯款'])) ||
+        (tsCanEdit('vehiclePickup') && !(resource.data.status in ['已核准', '已匯款']));
     }
     // 內部獎金計算/客戶費用建檔/內部費用建檔原本共用 'bonus' 權限，依需求
     // 改成每個分頁各自独立。
