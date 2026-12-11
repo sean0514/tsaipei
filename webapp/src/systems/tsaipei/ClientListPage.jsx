@@ -18,6 +18,7 @@ const FIELDS = [
   { key: 'client', label: '客戶名稱', required: true },
   { key: 'contractStatus', label: '簽約狀態', options: CONTRACT_STATUSES },
   { key: 'taxId', label: '統一編號' },
+  { key: 'payrollBank', label: '發薪銀行' },
   { key: 'industry', label: '產業別' },
   { key: 'billingType', label: '收費類型', options: BILLING_TYPES },
   { key: 'stipendAmount', label: '實習津貼金額', type: 'number' },
@@ -90,7 +91,7 @@ export default function ClientListPage() {
                 <div className="table-wrap sticky-header"><table>
                   <thead>
                     <tr>
-                      <th>客戶名稱</th><th>統一編號</th><th>產業別</th><th>收費類型</th><th>實習津貼金額</th><th>膳宿費扣款金額</th><th>其他福利</th>
+                      <th>客戶名稱</th><th>統一編號</th><th>發薪銀行</th><th>產業別</th><th>收費類型</th><th>實習津貼金額</th><th>膳宿費扣款金額</th><th>其他福利</th>
                       {canEditPage && <th></th>}
                     </tr>
                   </thead>
@@ -99,6 +100,7 @@ export default function ClientListPage() {
                       <tr key={r.id}>
                         <td style={{ fontWeight: 600 }}>{r.client}</td>
                         <td>{r.taxId || '—'}</td>
+                        <td>{r.payrollBank || '—'}</td>
                         <td>{r.industry || '—'}</td>
                         <td>{r.billingType || '—'}</td>
                         <td>{r.stipendAmount || '—'}</td>
