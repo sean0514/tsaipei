@@ -35,6 +35,9 @@ function parseList(json) {
   return [json];
 }
 
+const LANG_PROOF_TYPE_OPTIONS = ['', '華語', '多益', '雅思'];
+const LANG_PROOF_TYPE_CUSTOM = '__custom__';
+
 // Full schema ported from apps-script/Code.gs SHEET_FIELDS.Students.
 const FIELDS = [
   { key: 'chineseName', label: '中文姓名' },
@@ -49,7 +52,7 @@ const FIELDS = [
   { key: 'phone', label: '電話' },
   { key: 'startDate', label: '實習開始日', type: 'date' },
   { key: 'endDate', label: '實習結束日', type: 'date' },
-  { key: 'langProofType', label: '語言能力證明類別', options: ['', '華語', '多益', '雅思'] },
+  { key: 'langProofType', label: '語言能力證明類別' },
   { key: 'langProofLevel', label: '語言能力證明等級', options: ['', 'A1', 'A2', 'B1'] },
   { key: 'langProofStatus', label: '語言能力證明狀態', options: ['未收到', '已收到'] },
   { key: 'enrollStart', label: '在學證明_入學年月' },
@@ -362,6 +365,12 @@ export default function StudentsPage() {
 
 function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
   const [form, setForm] = useState(initial);
+  // 語言能力證明類別維持常用選項(華語/多益/雅思)下拉選擇，另外加「自行輸入…」
+  // 選項，選了之後可以手動輸入清單以外的類別名稱(例如 TOCFL、HSK)，不用
+  // 另外改程式碼新增選項。
+  const [langProofTypeCustom, setLangProofTypeCustom] = useState(
+    !!initial.langProofType && !LANG_PROOF_TYPE_OPTIONS.includes(initial.langProofType)
+  );
   // 語文測驗的報考時間/費用/成績公告時間改到「語文測驗安排」頁面填寫，這裡
   // 只同步顯示唯讀值，不在這個表單裡編輯。
   const arrangement = initial.id ? langExamArrangements.find((a) => a.studentId === initial.id) : null;
@@ -384,6 +393,22 @@ function StudentFormModal({ initial, langExamArrangements, onCancel, onSave }) {
                   <select value={form.status || STUDENT_STATUS[0]} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                     {STUDENT_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
+                ) : f.key === 'langProofType' ? (
+                  <>
+                    <select
+                      value={langProofTypeCustom ? LANG_PROOF_TYPE_CUSTOM : (form.langProofType || '')}
+                      onChange={(e) => {
+                        if (e.target.value === LANG_PROOF_TYPE_CUSTOM) { setLangProofTypeCustom(true); setForm({ ...form, langProofType: '' }); }
+                        else { setLangProofTypeCustom(false); setForm({ ...form, langProofType: e.target.value }); }
+                      }}
+                    >
+                      {LANG_PROOF_TYPE_OPTIONS.map((o) => <option key={o} value={o}>{o || '請選擇'}</option>)}
+                      <option value={LANG_PROOF_TYPE_CUSTOM}>自行輸入…</option>
+                    </select>
+                    {langProofTypeCustom && (
+                      <input style={{ marginTop: 6 }} placeholder="自行輸入類別名稱" value={form.langProofType || ''} onChange={(e) => setForm({ ...form, langProofType: e.target.value })} />
+                    )}
+                  </>
                 ) : f.options ? (
                   <select value={form[f.key] || ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
                     {f.options.map((o) => <option key={o} value={o}>{o || '請選擇'}</option>)}
