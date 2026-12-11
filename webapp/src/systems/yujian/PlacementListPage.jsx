@@ -15,15 +15,17 @@ const PLACEMENT_STATUS = ['安置中', '已就業', '已離境', '已離台', '�
 
 const CSV_FIELDS = [
   { key: 'id', label: 'ID' }, { key: 'workerId', label: '人員ID' }, { key: 'placementLocation', label: '安置地點' },
-  { key: 'placementStartDate', label: '安置開始日期' }, { key: 'responsibleRep', label: '負責業務' }, { key: 'contactPerson', label: '聯絡人' }, { key: 'contactPhone', label: '聯絡電話' },
+  { key: 'placementStartDate', label: '安置開始日期' }, { key: 'placementEndDate', label: '安置結束日期' }, { key: 'responsibleRep', label: '負責業務' }, { key: 'contactPerson', label: '聯絡人' }, { key: 'contactPhone', label: '聯絡電話' },
   { key: 'status', label: '狀態' }, { key: 'notes', label: '備註' }, { key: 'confirmedDeparted', label: '確認離台' },
 ];
 
 // 負責業務：這筆安置紀錄由哪個業務人員負責，「安置人員請款」會帶這個
-// 欄位過去顯示，方便會計知道請款有問題時該找誰。
+// 欄位過去顯示，方便會計知道請款有問題時該找誰。安置結束日期：還在
+// 安置中就留空，安置費算到今天；填了結束日期後，「安置人員請款」改成
+// 算到這個結束日期為止，不會因為之後一直沒處理而繼續往上累加天數。
 const COLUMNS = [
   { key: 'worker', label: '工人編號' }, { key: 'nationality', label: '國籍' }, { key: 'entryDate', label: '入境日期' },
-  { key: 'placementLocation', label: '安置地點' }, { key: 'placementStartDate', label: '安置開始日期' }, { key: 'responsibleRep', label: '負責業務' },
+  { key: 'placementLocation', label: '安置地點' }, { key: 'placementStartDate', label: '安置開始日期' }, { key: 'placementEndDate', label: '安置結束日期' }, { key: 'responsibleRep', label: '負責業務' },
   { key: 'contactPerson', label: '聯絡人' }, { key: 'contactPhone', label: '聯絡電話' }, { key: 'status', label: '狀態' }, { key: 'notes', label: '備註' },
 ];
 
@@ -159,6 +161,10 @@ function PlacementFormModal({ initial, workers, onCancel, onSave }) {
             <label>
               安置開始日期
               <input type="date" value={form.placementStartDate || ''} onChange={(e) => setForm({ ...form, placementStartDate: e.target.value })} />
+            </label>
+            <label>
+              安置結束日期
+              <input type="date" value={form.placementEndDate || ''} onChange={(e) => setForm({ ...form, placementEndDate: e.target.value })} />
             </label>
             <label>
               負責業務
