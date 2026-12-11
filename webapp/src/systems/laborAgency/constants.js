@@ -228,7 +228,13 @@ export function clearPairData(w, employerId) {
   return payload;
 }
 
-export function resetPipelineFlags(w, employerId) {
+// clearInfo：是否連同已填的簽證/航班資料（visaInfoMap/departureInfoMap）
+// 一起清空。只有從「取消」「未通過」改回「錄取」才代表真的重新開始一輪
+// 全新的流程，資料才該清掉；若只是在同一輪流程中用「返回」退回「面試」
+// 修改資料（例如大頭照）後再改回「錄取」繼續走，不算重新開始，不該把
+// 招募函/簽證文號/入境航班資料等已經填好的內容清掉，不然使用者得重填
+// 一次（這個問題實際發生過，見呼叫端 WorkersPage.jsx 的判斷條件）。
+export function resetPipelineFlags(w, employerId, { clearInfo = true } = {}) {
   let current = w;
   const payload = {};
   PIPELINE_FLAG_FIELDS.forEach((field) => {
@@ -236,6 +242,7 @@ export function resetPipelineFlags(w, employerId) {
     payload[field] = value;
     current = { ...current, [field]: value };
   });
+  if (!clearInfo) return payload;
   PIPELINE_INFO_FIELDS.forEach((field) => {
     const value = withPairInfo(current, field, employerId, {});
     payload[field] = value;
