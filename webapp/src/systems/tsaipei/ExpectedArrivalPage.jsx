@@ -39,16 +39,34 @@ const ARRIVAL_FEE_SYNC_ITEMS = [
   { feeKey: 'pickupAccommodationFee', idKey: 'pickupAccommodationFeeApplicationId', item: '接機及住宿費用', dateKeys: ['firstEntryDate', 'secondEntryDate'] },
 ];
 
+// 找出同一位學生底下、項目/用途說明都一致，但還沒有被任何在台簽證追蹤
+// 紀錄串連回來(healthCheckFeeApplicationId/pickupAccommodationFeeApplicationId
+// 都沒有指到它)的既有日常支出申請。連結欄位如果因故不見了，用這個找回
+// 既有紀錄重新串連，避免誤判成「還沒建立」又另外新增一筆重複的紀錄(跟
+// LangExamArrangementPage.jsx 的 findUnlinkedExpense 同一套做法)。
+function findUnlinkedArrivalExpense(dailyExpenseApplications, visaRecords, studentId, item, purpose) {
+  const linkedIds = new Set();
+  visaRecords.forEach((v) => {
+    ARRIVAL_FEE_SYNC_ITEMS.forEach(({ idKey }) => { if (v[idKey]) linkedIds.add(v[idKey]); });
+  });
+  return dailyExpenseApplications.find((app) => (
+    app.studentId === studentId && app.item === item && app.purpose === purpose && !linkedIds.has(app.id)
+  ));
+}
+
 async function syncArrivalFeeExpenses(visa, ctx) {
+  const { dailyExpenseApplications = [], visaRecords = [] } = ctx;
   const billTo = visa.billTo || '';
   for (const { feeKey, idKey, item, dateKeys } of ARRIVAL_FEE_SYNC_ITEMS) {
     const fee = Number(visa[feeKey]) || 0;
-    const chargeId = visa[idKey];
+    let chargeId = visa[idKey];
     const shouldBill = fee > 0 && billTo === '實習單位';
 
     if (!shouldBill) {
       if (chargeId) {
-        await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId));
+        // 已核准/已匯款的紀錄會被 Firestore 規則鎖定，刪不掉；遇到鎖定就
+        // 略過，不要讓錯誤往外丟導致下面清空連結欄位的動作也沒執行到。
+        try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ }
         await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: '' });
       }
       continue;
@@ -67,8 +85,16 @@ async function syncArrivalFeeExpenses(visa, ctx) {
       billToCompany,
       invoiceType: '供應商發票',
     };
+    if (!chargeId) {
+      const existing = findUnlinkedArrivalExpense(dailyExpenseApplications, visaRecords, visa.studentId, item, payload.purpose);
+      if (existing) chargeId = existing.id;
+    }
     if (chargeId) {
-      await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), payload);
+      // 已核准/已匯款的紀錄內容鎖定改不動，略過內容更新，但連結欄位還是要補上。
+      try { await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), payload); } catch { /* 已核准/已匯款，略過 */ }
+      if (chargeId !== visa[idKey]) {
+        await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: chargeId });
+      }
     } else {
       const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
       await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: ref.id });
@@ -117,11 +143,12 @@ export default function ExpectedArrivalPage() {
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
   const { rows: visaRecords, loading, update } = useCollection('tsaipei_inTaiwanVisa');
+  const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
   const [reportMonth, setReportMonth] = useState(currentMonthStr());
   const [editingExtras, setEditingExtras] = useState(null);
   const [showClosed, setShowClosed] = useState(false);
 
-  const ctx = { matches, admittedList, positions };
+  const ctx = { matches, admittedList, positions, dailyExpenseApplications, visaRecords };
   const studentById = (id) => students.find((s) => s.id === id);
   const today = new Date().toISOString().slice(0, 10);
 
