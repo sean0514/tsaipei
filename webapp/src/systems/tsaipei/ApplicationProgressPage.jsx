@@ -168,8 +168,6 @@ export default function ApplicationProgressPage() {
   }
 
   async function handleSave(data) {
-    const prevVisaDate = editing?.visaDate || '';
-    const prevArrivalDate = editing?.arrivalDate || '';
     const prevAdmittedDate = editing?.admittedDate || '';
     try {
       if (data.id) {
@@ -185,7 +183,15 @@ export default function ApplicationProgressPage() {
     if ((data.admittedDate || '') !== prevAdmittedDate) {
       await runCascadeStep('同步錄取名單的錄取日期', () => syncAdmittedDate(data.studentId, data.admittedDate || ''));
     }
-    if (data.visaDate && !prevVisaDate) {
+    // 下面兩段原本都加了「這次存檔有沒有改這個日期」的判斷(!prevVisaDate /
+    // !== prevArrivalDate)，只在第一次填入當下觸發一次；但如果這個學生的
+    // 進度紀錄是別的管道寫入已經帶有這個日期(例如元凱/印尼系統同步、CSV
+    // 匯入，都不會經過這裡的 handleSave)，使用者在這個頁面打開編輯、重新
+    // 存檔時，日期沒有變動，這段串連就永遠不會被觸發，造成「明明填了入台
+    // 日期，在台簽證追蹤卻看不到」。改成只要這個日期有值就檢查/補齊，不
+    // 要求一定要是這次存檔才改的——裡面本來就有判斷「已經有資料就不重複
+    // 建立/不覆蓋已填的值」，不會因為拿掉這個條件而重複建立或洗掉既有資料。
+    if (data.visaDate) {
       await runCascadeStep('建立住宿安排紀錄', async () => {
         if (!(await hasActiveHousingRecord(data.studentId))) {
           await addDoc(collection(db, 'tsaipei_housingRecords'), { studentId: data.studentId });
@@ -199,9 +205,9 @@ export default function ApplicationProgressPage() {
         }
       });
     }
-    if (data.arrivalDate && data.arrivalDate !== prevArrivalDate) {
-      // 入台日期填入或改動時，一併帶入在台簽證追蹤的「第一次入境時間」，不用
-      // 兩邊分別填一次；如果在台簽證追蹤那邊已經填過第一次入境時間（可能跟
+    if (data.arrivalDate) {
+      // 入台日期有值就一併帶入在台簽證追蹤的「第一次入境時間」，不用兩邊
+      // 分別填一次；如果在台簽證追蹤那邊已經填過第一次入境時間（可能跟
       // 這裡的入台日期不同，例如中途改簽證），就不覆蓋，尊重那邊手動填的值。
       await runCascadeStep('建立/更新在台簽證追蹤紀錄', async () => {
         const snap = await getDocs(query(collection(db, 'tsaipei_inTaiwanVisa'), where('studentId', '==', data.studentId)));
