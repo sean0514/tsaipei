@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -101,6 +101,21 @@ export default function VehiclePickupPage() {
   const ctx = { matches, admittedList, positions };
   const studentById = (id) => students.find((s) => s.id === id);
   const today = new Date().toISOString().slice(0, 10);
+
+  // 補跑：車資費用已填、請款對象選「實習單位」、但還沒有連動建立日常支出
+  // 申請的紀錄(例如資料是在自動連動上線前填的，只有存檔那一刻才會觸發
+  // 連動)，這裡在每次資料變動時檢查一次補建，不用使用者重新打開編輯視窗
+  // 存檔一次才能補上。
+  useEffect(() => {
+    if (!canEditPage) return;
+    arrangements.forEach((a) => {
+      const fee = Number(a.fee) || 0;
+      if (fee > 0 && a.billTo === '實習單位' && !a.dailyExpenseApplicationId) {
+        syncVehicleFeeExpense(a, ctx);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrangements, canEditPage]);
 
   const pending = [];
   visaRecords.forEach((v) => {
