@@ -4,12 +4,17 @@ import { useCollection } from '../../lib/useCollection';
 import { canView, canEdit as computeCanEdit } from '../../lib/permissions';
 import { exportEntityCSV } from '../../lib/csv';
 
+const BILL_TO_OPTIONS = ['', '實習單位', '鈞羽', '學生'];
+
 const ARRIVAL_EXTRA_FIELDS = [
   { key: 'healthCheckDate', label: '體檢日期', type: 'date' },
   { key: 'healthCheckCompany', label: '體檢公司' },
   { key: 'dispatchLocation', label: '體檢公司送達地' },
   { key: 'dispatchDate', label: '送工日期', type: 'date' },
   { key: 'workDispatchLocation', label: '送工地點' },
+  { key: 'healthCheckFee', label: '體檢費用', type: 'number' },
+  { key: 'pickupAccommodationFee', label: '接機及住宿費用', type: 'number' },
+  { key: 'billTo', label: '請款對象', options: BILL_TO_OPTIONS },
 ];
 
 const DEPARTURE_EXTRA_FIELDS = [
@@ -124,7 +129,7 @@ export default function ExpectedArrivalPage() {
   // 直接編輯這些欄位（寫回同一筆在台簽證追蹤紀錄），不用特地切到那個頁面。
   function ListTable({ items, dateLabel = '日期', showArrivalExtras = false, showDepartureExtras = false }) {
     const extraFields = showArrivalExtras ? ARRIVAL_EXTRA_FIELDS : showDepartureExtras ? DEPARTURE_EXTRA_FIELDS : [];
-    const colCount = 4 + extraFields.length + (showArrivalExtras ? 2 : 0) + (canEditPage ? 1 : 0);
+    const colCount = 4 + extraFields.length + (showArrivalExtras ? 3 : 0) + (canEditPage ? 1 : 0);
     return (
       <div className="table-wrap sticky-header">
         <table>
@@ -132,7 +137,7 @@ export default function ExpectedArrivalPage() {
             <tr>
               <th>學生</th><th>客戶</th><th>{dateLabel}</th><th>項目</th>
               {extraFields.map((f) => <th key={f.key}>{f.label}</th>)}
-              {showArrivalExtras && <><th>已體檢</th><th>已送工</th></>}
+              {showArrivalExtras && <><th>已體檢</th><th>已送工</th><th>是否列入客戶請款</th></>}
               {canEditPage && <th></th>}
             </tr>
           </thead>
@@ -155,6 +160,11 @@ export default function ExpectedArrivalPage() {
                       {canEditPage ? (
                         <input type="checkbox" checked={!!v.dispatchDone} onChange={(e) => update(v.id, { dispatchDone: e.target.checked })} />
                       ) : (v.dispatchDone ? '是' : '否')}
+                    </td>
+                    <td>
+                      {canEditPage ? (
+                        <input type="checkbox" checked={!!v.billedToClient} onChange={(e) => update(v.id, { billedToClient: e.target.checked })} />
+                      ) : (v.billedToClient ? '是' : '否')}
                     </td>
                   </>
                 )}
@@ -192,7 +202,7 @@ export default function ExpectedArrivalPage() {
       <div className="page-header">
         <div>
           <h2>預計入台/離台</h2>
-          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏{!canSee && '（唯讀）'}</div>
+          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，是否列入客戶請款可以直接在表格裡勾選{!canSee && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 顯示已結案</label>
