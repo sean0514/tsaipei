@@ -7,9 +7,9 @@ import NoAccess from '../../components/NoAccess';
 import { workerLabel } from './WorkersPage';
 import { newNoteId } from './ApplicationProgressPage';
 
-const DAILY_FEE = 200;
+const DAILY_FEE = 100;
 
-// 安置費 = 安置開始日期到今天的天數 × 每日 200 元（含開始當天算第 1 天）；
+// 安置費 = 安置開始日期到今天的天數 × 每日 100 元（含開始當天算第 1 天）；
 // 這份清單是直接從「安置中名單」帶出來的計算表，不是另一個獨立集合——
 // 只有「收款紀錄」是這個頁面自己能編輯的欄位（存在 yujian_placementList
 // 文件的 depositPayments 陣列裡），其他欄位（安置地點/負責業務/狀態）都
