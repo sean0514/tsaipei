@@ -39,6 +39,15 @@ const ARRIVAL_FEE_SYNC_ITEMS = [
   { feeKey: 'pickupAccommodationFee', idKey: 'pickupAccommodationFeeApplicationId', item: '接機及住宿費用', dateKeys: ['firstEntryDate', 'secondEntryDate'] },
 ];
 
+// 補跑同步是靠「這筆簽證紀錄還沒有連結 id」來判斷要不要建立，但從呼叫
+// addDoc 到連結 id 寫回 tsaipei_inTaiwanVisa、再經由 Firestore 即時監聽
+// 傳回本地端的 visaRecords，中間有網路來回的時間差；這段時間內只要同一個
+// useEffect 因為其他筆簽證紀錄的變動又重新執行一次，就會看到同一筆紀錄
+// 「還沒有連結 id」而重複呼叫 syncArrivalFeeExpenses，建出好幾筆重複紀錄
+// (跟 VehiclePickupPage.jsx 車資費用同一個問題)。用這個 Set 記住「正在
+// 同步中」的簽證紀錄 id，同步完成前即使 effect 又重新執行，也會跳過。
+const arrivalFeeSyncInFlight = new Set();
+
 // 找出同一位學生底下、項目/用途說明都一致，但還沒有被任何在台簽證追蹤
 // 紀錄串連回來(healthCheckFeeApplicationId/pickupAccommodationFeeApplicationId
 // 都沒有指到它)的既有日常支出申請。連結欄位如果因故不見了，用這個找回
@@ -163,7 +172,10 @@ export default function ExpectedArrivalPage() {
         const fee = Number(v[feeKey]) || 0;
         return fee > 0 && v.billTo === '實習單位' && !v[idKey];
       });
-      if (needsSync) syncArrivalFeeExpenses(v, ctx);
+      if (!needsSync) return;
+      if (arrivalFeeSyncInFlight.has(v.id)) return;
+      arrivalFeeSyncInFlight.add(v.id);
+      syncArrivalFeeExpenses(v, ctx).finally(() => arrivalFeeSyncInFlight.delete(v.id));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visaRecords, canEditPage]);
