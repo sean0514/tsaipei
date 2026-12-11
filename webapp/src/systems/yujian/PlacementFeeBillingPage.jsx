@@ -9,16 +9,19 @@ import { newNoteId } from './ApplicationProgressPage';
 
 const DAILY_FEE = 100;
 
-// 安置費 = 安置開始日期到今天的天數 × 每日 100 元（含開始當天算第 1 天）；
-// 這份清單是直接從「安置中名單」帶出來的計算表，不是另一個獨立集合——
-// 只有「收款紀錄」是這個頁面自己能編輯的欄位（存在 yujian_placementList
-// 文件的 depositPayments 陣列裡），其他欄位（安置地點/負責業務/狀態）都
-// 是顯示用，要改要去「安置中名單」那頁改。
-function daysSince(startDate) {
+// 安置費 = 安置開始日期到結束日期（還沒結束就算到今天）的天數 × 每日
+// 100 元（含開始當天算第 1 天）；這份清單是直接從「安置中名單」帶出來
+// 的計算表，不是另一個獨立集合——只有「收款紀錄」是這個頁面自己能編輯
+// 的欄位（存在 yujian_placementList 文件的 depositPayments 陣列裡），
+// 其他欄位（安置地點/負責業務/狀態/安置開始、結束日期）都是顯示用，要改
+// 要去「安置中名單」那頁改。
+function daysBetween(startDate, endDate) {
   if (!startDate) return 0;
   const start = new Date(`${startDate}T00:00:00`);
-  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00');
-  const days = Math.floor((today - start) / 86400000) + 1;
+  const end = endDate
+    ? new Date(`${endDate}T00:00:00`)
+    : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00');
+  const days = Math.floor((end - start) / 86400000) + 1;
   return days > 0 ? days : 0;
 }
 
@@ -28,7 +31,7 @@ function sumPayments(payments) {
 
 const CSV_FIELDS = [
   { key: 'worker', label: '工人編號' }, { key: 'placementLocation', label: '安置地點' }, { key: 'responsibleRep', label: '負責業務' },
-  { key: 'status', label: '狀態' }, { key: 'placementStartDate', label: '安置開始日期' },
+  { key: 'status', label: '狀態' }, { key: 'placementStartDate', label: '安置開始日期' }, { key: 'placementEndDate', label: '安置結束日期' },
   { key: 'days', label: '已安置天數' }, { key: 'amount', label: '應收安置費' },
   { key: 'paid', label: '已收金額' }, { key: 'balance', label: '餘額' }, { key: 'depositFeeClosed', label: '已結案' },
 ];
@@ -48,7 +51,7 @@ export default function PlacementFeeBillingPage() {
   }
 
   const items = placementList.map((r) => {
-    const days = daysSince(r.placementStartDate);
+    const days = daysBetween(r.placementStartDate, r.placementEndDate);
     const amount = days * DAILY_FEE;
     const paid = sumPayments(r.depositPayments);
     return { ...r, worker: workerName(r.workerId), days, amount, paid, balance: amount - paid };
@@ -93,7 +96,7 @@ export default function PlacementFeeBillingPage() {
           <button onClick={handleExport}>下載完整資料</button>
         </div>
       </div>
-      <p className="split-note">安置地點、負責業務、狀態這幾欄要修改請到「安置中名單」那頁改。安置費算到今天，還在安置中的人金額每天都會增加；餘額 = 應收安置費－已收金額，點「收款紀錄」可以新增/刪除每一筆實際收到的款項。這筆請款處理完畢可以按「結案」，會從清單消失（資料還在，下載完整資料時仍會包含），勾「顯示已結案」可以找回來並按「復原」。</p>
+      <p className="split-note">安置地點、負責業務、狀態、安置開始/結束日期這幾欄要修改請到「安置中名單」那頁改。還沒填安置結束日期的人，安置費算到今天，金額每天都會增加；填了結束日期後金額固定算到那一天為止，不會再往上累加。餘額 = 應收安置費－已收金額，點「收款紀錄」可以新增/刪除每一筆實際收到的款項。這筆請款處理完畢可以按「結案」，會從清單消失（資料還在，下載完整資料時仍會包含），勾「顯示已結案」可以找回來並按「復原」。</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <input placeholder="搜尋工人編號、安置地點或負責業務" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
         <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
@@ -106,7 +109,7 @@ export default function PlacementFeeBillingPage() {
           <thead>
             <tr>
               <th>工人編號</th><th>安置地點</th><th>負責業務</th><th>狀態</th>
-              <th>安置開始日期</th><th>已安置天數</th><th>應收安置費</th><th>已收金額</th><th>餘額</th><th></th>
+              <th>安置開始日期</th><th>安置結束日期</th><th>已安置天數</th><th>應收安置費</th><th>已收金額</th><th>餘額</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -117,6 +120,7 @@ export default function PlacementFeeBillingPage() {
                 <td>{r.responsibleRep || '—'}</td>
                 <td>{r.status || '—'}{r.depositFeeClosed && <span className="tag tag-grey" style={{ marginLeft: 6 }}>已結案</span>}</td>
                 <td>{r.placementStartDate || '—'}</td>
+                <td>{r.placementEndDate || '—'}</td>
                 <td>{r.days}</td>
                 <td>{r.amount.toLocaleString()}</td>
                 <td>{r.paid.toLocaleString()}</td>
@@ -131,7 +135,7 @@ export default function PlacementFeeBillingPage() {
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={10} className="muted">沒有資料</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={11} className="muted">沒有資料</td></tr>}
           </tbody>
         </table></div>
       )}
