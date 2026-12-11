@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
@@ -340,6 +340,29 @@ function DailyExpenseFormModal({ initial, users, positions, students, matches, d
   const billableCompany = form.billToCompany && form.billToCompany !== NOT_BILLABLE ? form.billToCompany : '';
   const matchingStudents = students.filter((s) => s.id === form.studentId || !billableCompany || companyForStudent(s.id) === billableCompany);
 
+  // 學生姓名改成「輸入搜尋」的文字框(搭配 datalist)，不是純下拉選單——
+  // 學生一多，原本的下拉選單要一直滑才找得到人；文字框內容(studentSearch)
+  // 跟 form.studentId 分開維護，打字搜尋還沒選到確切的人之前不會動到
+  // form.studentId，只有打出/選到跟 datalist 選項完全相同的姓名才會對應
+  // 更新；反過來 form.studentId 被別的地方改動(例如改了須請款的實習單位
+  // 清空學生)時，這個文字框要跟著同步顯示，不能留著舊姓名卻其實沒選人。
+  const [studentSearch, setStudentSearch] = useState(() => {
+    const s = students.find((x) => x.id === initial.studentId);
+    return s ? (s.chineseName || s.originalName || '') : '';
+  });
+  useEffect(() => {
+    const s = students.find((x) => x.id === form.studentId);
+    const expected = s ? (s.chineseName || s.originalName || '') : '';
+    setStudentSearch((prev) => (prev === expected ? prev : expected));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.studentId]);
+  function handleStudentSearchChange(typed) {
+    setStudentSearch(typed);
+    if (!typed) { setForm((f) => ({ ...f, studentId: '' })); return; }
+    const matched = matchingStudents.find((s) => (s.chineseName || s.originalName || '') === typed);
+    if (matched) setForm((f) => ({ ...f, studentId: matched.id }));
+  }
+
   function handleBillToCompanyChange(company) {
     const billable = company && company !== NOT_BILLABLE ? company : '';
     const stillMatches = !billable || companyForStudent(form.studentId) === billable;
@@ -372,10 +395,17 @@ function DailyExpenseFormModal({ initial, users, positions, students, matches, d
                     {companies.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 ) : f.key === 'studentId' ? (
-                  <select value={form.studentId || ''} onChange={(e) => setForm({ ...form, studentId: e.target.value })}>
-                    <option value="">（不限）</option>
-                    {matchingStudents.map((s) => <option key={s.id} value={s.id}>{s.chineseName || s.originalName}</option>)}
-                  </select>
+                  <>
+                    <input
+                      list="daily-expense-student-options"
+                      placeholder="輸入姓名搜尋，留空代表不限"
+                      value={studentSearch}
+                      onChange={(e) => handleStudentSearchChange(e.target.value)}
+                    />
+                    <datalist id="daily-expense-student-options">
+                      {matchingStudents.map((s) => <option key={s.id} value={s.chineseName || s.originalName} />)}
+                    </datalist>
+                  </>
                 ) : f.key === 'item' ? (
                   <>
                     <select
