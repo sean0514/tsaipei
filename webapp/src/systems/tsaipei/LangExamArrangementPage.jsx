@@ -35,12 +35,29 @@ const EXAM_DATE_DEFAULT_DAYS_AFTER_ENTRY = 90;
 const EXAM_FEE_ITEM = '語文能力測驗費';
 const BILLABLE_STATUSES = ['已核准', '已匯款'];
 
+// 找出同一位學生底下、項目跟用途說明都跟指定模式一致、但還沒有被任何安排
+// 紀錄串連回來(dailyExpenseApplicationId/dailyExpenseExpenseApplicationId
+// 都沒有指到它)的既有日常支出申請。連動串連的 id 欄位如果因為某些原因
+// (例如安排紀錄被重建、合併過)不見了，下一次同步時用這個找回既有紀錄
+// 重新串連，而不是誤判成「還沒建立」又另外新增一筆重複的紀錄。
+function findUnlinkedExpense(dailyExpenseApplications, arrangements, studentId, purpose) {
+  const linkedIds = new Set();
+  arrangements.forEach((a) => {
+    if (a.dailyExpenseApplicationId) linkedIds.add(a.dailyExpenseApplicationId);
+    if (a.dailyExpenseExpenseApplicationId) linkedIds.add(a.dailyExpenseExpenseApplicationId);
+  });
+  return dailyExpenseApplications.find((app) => (
+    app.studentId === studentId && app.item === EXAM_FEE_ITEM && app.purpose === purpose && !linkedIds.has(app.id)
+  ));
+}
+
 async function syncDailyExpense(arrangement, ctx) {
+  const { dailyExpenseApplications = [], arrangements = [] } = ctx;
   const fee = Number(arrangement.fee) || 0;
   const biller = arrangement.biller || '';
   const payer = arrangement.payer || '';
-  const chargeId = arrangement.dailyExpenseApplicationId;
-  const advanceId = arrangement.dailyExpenseExpenseApplicationId;
+  let chargeId = arrangement.dailyExpenseApplicationId;
+  let advanceId = arrangement.dailyExpenseExpenseApplicationId;
   const date = arrangement.examDate || arrangement.registrationStart || new Date().toISOString().slice(0, 10);
 
   let mode = '';
@@ -49,8 +66,10 @@ async function syncDailyExpense(arrangement, ctx) {
   else if (fee > 0 && !biller && payer === '鈞羽') mode = 'junyu';
 
   if (!mode) {
-    if (chargeId) await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId));
-    if (advanceId) await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId));
+    // 已核准/已匯款的紀錄會被 Firestore 規則鎖定，刪不掉；遇到鎖定就略過，
+    // 不要讓錯誤往外丟導致下面清空連結欄位的動作也沒執行到。
+    if (chargeId) { try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ } }
+    if (advanceId) { try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId)); } catch { /* 已核准/已匯款，略過 */ } }
     if (chargeId || advanceId) {
       await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: '', dailyExpenseExpenseApplicationId: '' });
     }
@@ -74,8 +93,16 @@ async function syncDailyExpense(arrangement, ctx) {
     billToCompany,
     invoiceType: mode === 'vendor' ? '供應商發票' : '',
   };
+  if (!chargeId) {
+    const existing = findUnlinkedExpense(dailyExpenseApplications, arrangements, arrangement.studentId, chargePayload.purpose);
+    if (existing) chargeId = existing.id;
+  }
   if (chargeId) {
-    await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), chargePayload);
+    // 已核准/已匯款的紀錄內容鎖定改不動，略過內容更新，但連結欄位還是要補上。
+    try { await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), chargePayload); } catch { /* 已核准/已匯款，略過 */ }
+    if (chargeId !== arrangement.dailyExpenseApplicationId) {
+      await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: chargeId });
+    }
   } else {
     const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...chargePayload, status: '待審核' });
     await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseApplicationId: ref.id });
@@ -93,14 +120,21 @@ async function syncDailyExpense(arrangement, ctx) {
       billToCompany: '',
       invoiceType: '',
     };
+    if (!advanceId) {
+      const existingAdvance = findUnlinkedExpense(dailyExpenseApplications, arrangements, arrangement.studentId, advancePayload.purpose);
+      if (existingAdvance) advanceId = existingAdvance.id;
+    }
     if (advanceId) {
-      await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId), advancePayload);
+      try { await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId), advancePayload); } catch { /* 已核准/已匯款，略過 */ }
+      if (advanceId !== arrangement.dailyExpenseExpenseApplicationId) {
+        await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseExpenseApplicationId: advanceId });
+      }
     } else {
       const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...advancePayload, status: '待審核' });
       await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseExpenseApplicationId: ref.id });
     }
   } else if (advanceId) {
-    await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId));
+    try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId)); } catch { /* 已核准/已匯款，略過 */ }
     await updateDoc(doc(db, 'tsaipei_langExamArrangements', arrangement.id), { dailyExpenseExpenseApplicationId: '' });
   }
 }
@@ -267,7 +301,7 @@ export default function LangExamArrangementPage() {
   const [editingRow, setEditingRow] = useState(null);
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_langExamArrangements', CSV_FIELDS, { entityLabel: '語文測驗安排', requiredKeys: ['studentId'], canEdit: canEditPage });
 
-  const ctx = { matches, admittedList, positions };
+  const ctx = { matches, admittedList, positions, dailyExpenseApplications, arrangements: rows };
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || '(未知)'; };
   // 語文等級(A1 含以下，或還沒填等級)才需要安排考試；一旦學生資料的等級
   // 改成 A2 以上，就代表語言能力已達標，自動從這個頁面消失，不用手動刪除。
@@ -380,16 +414,25 @@ export default function LangExamArrangementPage() {
   });
   const companies = Object.keys(byCompany).sort((a, b) => a.localeCompare(b));
 
+  // 編輯視窗一次送出 FIELDS 的八個欄位，即使使用者只改了跟連動無關的欄位
+  // (例如考試地點、報名帳號)，patch 裡還是會帶著 fee/examDate 這兩個鍵；
+  // 只看鍵有沒有出現在 patch 裡會誤判成「費用/考試時間被改了」，每次存檔
+  // 都重新觸發一次日常支出同步，白白多送出一次 Firestore 寫入。這裡改成
+  // 比對值是否真的跟目前紀錄不同，只有真的改了才重新同步。
   function handleEdit(id, patch) {
     update(id, patch);
-    if ('fee' in patch || 'biller' in patch || 'payer' in patch || 'examDate' in patch) {
-      const row = rows.find((r) => r.id === id);
-      if (row) syncDailyExpense({ ...row, ...patch }, ctx);
+    const row = rows.find((r) => r.id === id);
+    if (!row) return;
+    const feeChanged = 'fee' in patch && String(patch.fee || '') !== String(row.fee || '');
+    const examDateChanged = 'examDate' in patch && String(patch.examDate || '') !== String(row.examDate || '');
+    const billerOrPayerChanged = 'biller' in patch || 'payer' in patch;
+    if (feeChanged || examDateChanged || billerOrPayerChanged) {
+      syncDailyExpense({ ...row, ...patch }, ctx);
     }
   }
 
   // 編輯視窗按「儲存」：送出 FIELDS 的八個欄位；跟表格裡其他欄位的直接
-  // 編輯共用同一個 handleEdit，費用/考試時間改了一樣會觸發連動的日常
+  // 編輯共用同一個 handleEdit，費用/考試時間真的改了才會觸發連動的日常
   // 支出申請同步。
   function handleSaveFields(form) {
     const patch = {};
