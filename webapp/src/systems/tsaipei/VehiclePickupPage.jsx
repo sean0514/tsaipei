@@ -1,12 +1,55 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canView, canEdit as computeCanEdit } from '../../lib/permissions';
 import { exportEntityCSV } from '../../lib/csv';
+import { studentProjectClientPair } from '../../lib/bonus';
 
 const TYPES = ['接機', '送機', '送工', '送宿舍'];
 const AIRPORT_TYPES = ['接機', '送機'];
 const BILL_TO_OPTIONS = ['實習單位', '鈞羽', '學生'];
+
+// 請款對象選「實習單位」、車資費用大於 0 時，自動連動建立/更新一筆日常
+// 支出申請（公司代墊、跟對應客戶請款，型態同 LangExamArrangementPage.jsx
+// 的 syncDailyExpense 'vendor' 模式）；請款對象改選別的、或費用清空/變成
+// 0，之前建立的連動紀錄要跟著刪掉，不留孤兒紀錄。
+const VEHICLE_FEE_ITEM = '車資費用';
+
+async function syncVehicleFeeExpense(arrangement, ctx) {
+  const fee = Number(arrangement.fee) || 0;
+  const chargeId = arrangement.dailyExpenseApplicationId;
+  const shouldBill = fee > 0 && arrangement.billTo === '實習單位';
+
+  if (!shouldBill) {
+    if (chargeId) {
+      await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId));
+      await updateDoc(doc(db, 'tsaipei_vehicleArrangements', arrangement.id), { dailyExpenseApplicationId: '' });
+    }
+    return;
+  }
+
+  const date = arrangement.date || new Date().toISOString().slice(0, 10);
+  const billToCompany = studentProjectClientPair(arrangement.studentId, ctx)?.client || '';
+  const payload = {
+    studentId: arrangement.studentId,
+    item: VEHICLE_FEE_ITEM,
+    purpose: '車資費用（接送車輛安排頁面自動建立，跟客戶請款）',
+    amount: fee,
+    date,
+    currency: '台幣',
+    type: '支出',
+    billToCompany,
+    invoiceType: '供應商發票',
+  };
+  if (chargeId) {
+    await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), payload);
+  } else {
+    const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
+    await updateDoc(doc(db, 'tsaipei_vehicleArrangements', arrangement.id), { dailyExpenseApplicationId: ref.id });
+  }
+}
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
@@ -121,8 +164,10 @@ export default function VehiclePickupPage() {
     try {
       const { id, ...rest } = data;
       if (!AIRPORT_TYPES.includes(rest.type)) { rest.airline = ''; rest.flightNumber = ''; rest.terminal = ''; rest.flightTime = ''; }
+      let savedId = id;
       if (id) await update(id, rest);
-      else await add(rest);
+      else savedId = (await add(rest)).id;
+      await syncVehicleFeeExpense({ ...rest, id: savedId }, ctx);
       setEditing(null);
     } catch (err) {
       alert(`儲存失敗：${err?.message || '請稍後再試'}`);
@@ -132,6 +177,10 @@ export default function VehiclePickupPage() {
   async function handleRemove(id) {
     if (!confirm('確定要刪除這筆安排嗎？')) return;
     try {
+      const row = arrangements.find((a) => a.id === id);
+      if (row?.dailyExpenseApplicationId) {
+        await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', row.dailyExpenseApplicationId));
+      }
       await remove(id);
     } catch (err) {
       alert(`刪除失敗：${err?.message || '請稍後再試'}`);
@@ -159,7 +208,7 @@ export default function VehiclePickupPage() {
       <div className="page-header">
         <div>
           <h2>接送車輛安排</h2>
-          <div className="page-desc">「待安排」清單同步「預計入台/離台」：在台簽證追蹤裡落在今天前後一個月內的入境/離境紀錄{!canSee && '（唯讀）'}</div>
+          <div className="page-desc">「待安排」清單同步「預計入台/離台」：在台簽證追蹤裡落在今天前後一個月內的入境/離境紀錄；請款對象選「實習單位」且車資費用大於0時，會自動建立/更新一筆日常支出申請跟對應客戶請款{!canSee && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} />
