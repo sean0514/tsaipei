@@ -169,6 +169,14 @@ const LEGACY_DEPARTURE_FIELDS = ['flightAirline', 'flightNumber', 'flightTermina
 // 多個雇主時，填寫其中一筆的航班資訊會覆蓋到另一筆。舊資料沒有
 // departureInfoMap 時，退回舊的扁平欄位顯示（只配對單一雇主時仍準確），
 // 一旦透過「編輯」存檔就會改存進新的 departureInfoMap。
+// 班機時間/抵達時間存的是 datetime-local 原本的格式
+// "YYYY-MM-DDTHH:mm"，中間那個 T 直接顯示在畫面上不好讀，這裡只是
+// 換成空白顯示用，不影響實際存的資料格式（DeparturePage.jsx 出境
+// 安排表格、ArrivalNoticePage.jsx 入境通知表格共用）。
+export function formatDateTimeDisplay(value) {
+  return value ? value.replace('T', ' ') : '';
+}
+
 export function departureInfoOf(w, employerId) {
   const stored = getPairInfo(w, 'departureInfoMap', employerId);
   if (Object.keys(stored).length) return stored;

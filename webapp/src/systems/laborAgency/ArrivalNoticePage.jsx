@@ -4,7 +4,7 @@ import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
 import { downloadXlsx } from '../../lib/xlsxExport';
-import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, departureInfoOf, visaInfoOf } from './constants';
+import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, departureInfoOf, visaInfoOf, formatDateTimeDisplay } from './constants';
 
 const UNSET_AGENCY = '__unset_agency__';
 const UNMATCHED_EMPLOYER = '__unmatched__';
@@ -257,7 +257,7 @@ export default function ArrivalNoticePage() {
                   <td>{info.flightAirline || '—'}</td>
                   <td>{info.flightNumber || '—'}</td>
                   <td>{info.flightTerminal || '—'}</td>
-                  <td>{info.flightTime || '—'}</td>
+                  <td>{formatDateTimeDisplay(info.flightTime) || '—'}</td>
                   <td>{info.transportFee ? (+info.transportFee).toLocaleString() : '—'}</td>
                   <td>{info.billingParty || '—'}</td>
                   {!closed && canEditPage && (

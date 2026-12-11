@@ -4,7 +4,7 @@ import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { t } from '../../lib/i18n';
 import { uploadAttachment, deleteAttachmentFile, viewFile, downloadFile, MAX_ATTACHMENT_SIZE } from '../../lib/fileAttachment';
-import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, withPairInfo, departureInfoOf } from './constants';
+import { employerLabel, workerEmployerIds, getPairFlag, withPairFlag, withPairInfo, departureInfoOf, formatDateTimeDisplay } from './constants';
 
 const UNSET_AGENCY = '__unset_agency__';
 const UNMATCHED_EMPLOYER = '__unmatched__';
@@ -31,15 +31,20 @@ function DateTime24Input({ value, onChange }) {
     if (datePart) onChange(`${datePart}T${hour || '00'}:${newMinute}`);
   }
 
+  // 外層 .form-grid 的全域樣式會把裡面的 select 都強制設成 width:100%，
+  // 在這個橫向排列的小方框裡會把「時」「分」兩個下拉選單擠到看不見
+  // 選的是哪個數字（只剩一個箭頭），所以這裡用行內樣式蓋掉寬度，固定
+  // 大小、不讓 flex 容器把它們壓扁。
+  const selectStyle = { width: 60, flex: '0 0 auto' };
   return (
     <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-      <input type="date" value={datePart || ''} onChange={(e) => handleDateChange(e.target.value)} />
-      <select value={hour || ''} onChange={(e) => handleHourChange(e.target.value)} disabled={!datePart}>
+      <input type="date" value={datePart || ''} onChange={(e) => handleDateChange(e.target.value)} style={{ width: 150, flex: '0 0 auto' }} />
+      <select value={hour || ''} onChange={(e) => handleHourChange(e.target.value)} disabled={!datePart} style={selectStyle}>
         <option value="" disabled>時</option>
         {HOUR_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
       </select>
       :
-      <select value={minute || ''} onChange={(e) => handleMinuteChange(e.target.value)} disabled={!datePart}>
+      <select value={minute || ''} onChange={(e) => handleMinuteChange(e.target.value)} disabled={!datePart} style={selectStyle}>
         <option value="" disabled>分</option>
         {MINUTE_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}
       </select>
@@ -125,8 +130,8 @@ export default function DeparturePage() {
                         <td>{info.flightAirline || '—'}</td>
                         <td>{info.flightNumber || '—'}</td>
                         <td>{info.flightTerminal || '—'}</td>
-                        <td>{info.flightTime || '—'}</td>
-                        <td>{info.arrivalTime || '—'}</td>
+                        <td>{formatDateTimeDisplay(info.flightTime) || '—'}</td>
+                        <td>{formatDateTimeDisplay(info.arrivalTime) || '—'}</td>
                         <td>{info.transportFee ? (+info.transportFee).toLocaleString() : '—'}</td>
                         <td>{info.billingParty || '—'}</td>
                         <td>{info.includeInBilling ? t('是', lang) : t('否', lang)}</td>
