@@ -337,6 +337,18 @@ export function dailyExpenseAmountTwd(app) {
   return Number(app.amount) || 0;
 }
 
+// 「原始金額」(amount)是公司實際花費/收到的金額，用於公司自己的損益計算
+// (CompanyProfitLossPage.jsx 的其他收支、宿舍損益等)；真正跟客戶/學生請款
+// 時改用「請款金額」(billingAmount)，兩者預設相等，但請款金額可以另外
+// 手動調整(例如加收服務費)，不影響公司自己認列的原始成本。billingAmount
+// 沒填(例如還沒經過編輯視窗同步過的舊資料)就退回用 amount，維持舊資料
+// 原本的行為不變。幣別非台幣的紀錄目前沒有另外的請款金額換算欄位，直接
+// 沿用 twdAmount，跟 dailyExpenseAmountTwd 一致。
+export function dailyExpenseBillingAmountTwd(app) {
+  if (app.currency && app.currency !== '台幣') return dailyExpenseAmountTwd(app);
+  return Number(app.billingAmount ?? app.amount) || 0;
+}
+
 export function buildDailyExpenseChargeTotals(monthStr, ctx) {
   const { dailyExpenseApplications, positions } = ctx;
   const totals = {};
@@ -344,7 +356,7 @@ export function buildDailyExpenseChargeTotals(monthStr, ctx) {
     if (!app.billToCompany || app.billToCompany === NOT_BILLABLE) return;
     if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return;
     if ((app.date || '').slice(0, 7) !== monthStr) return;
-    const amount = dailyExpenseAmountTwd(app);
+    const amount = dailyExpenseBillingAmountTwd(app);
     if (!amount) return;
     let projectCode = '';
     if (app.studentId) {
