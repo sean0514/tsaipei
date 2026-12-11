@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canView, canEdit as computeCanEdit } from '../../lib/permissions';
 import { exportEntityCSV } from '../../lib/csv';
+import { studentProjectClientPair } from '../../lib/bonus';
 
 const BILL_TO_OPTIONS = ['', '實習單位', '鈞羽', '學生'];
 
@@ -25,6 +28,53 @@ const DEPARTURE_EXTRA_FIELDS = [
   { key: 'ticketFee', label: '機票費用', type: 'number' },
   { key: 'payer', label: '付款人', options: ['', '學生', '廠商', '鈞羽'] },
 ];
+
+// 入台清單的體檢費用/接機及住宿費用，請款對象選「實習單位」時自動連動建立/
+// 更新對應的日常支出申請（公司代墊、跟對應客戶請款），比照
+// VehiclePickupPage.jsx 的車資費用同一套做法；請款對象改選別的、或費用
+// 清空/變成0，連動紀錄要跟著刪除，不留孤兒紀錄。體檢費用跟接機及住宿費用
+// 是兩筆獨立的支出項目，各自連動各自的日常支出申請紀錄。
+const ARRIVAL_FEE_SYNC_ITEMS = [
+  { feeKey: 'healthCheckFee', idKey: 'healthCheckFeeApplicationId', item: '體檢費', dateKeys: ['healthCheckDate', 'firstEntryDate', 'secondEntryDate'] },
+  { feeKey: 'pickupAccommodationFee', idKey: 'pickupAccommodationFeeApplicationId', item: '接機及住宿費用', dateKeys: ['firstEntryDate', 'secondEntryDate'] },
+];
+
+async function syncArrivalFeeExpenses(visa, ctx) {
+  const billTo = visa.billTo || '';
+  for (const { feeKey, idKey, item, dateKeys } of ARRIVAL_FEE_SYNC_ITEMS) {
+    const fee = Number(visa[feeKey]) || 0;
+    const chargeId = visa[idKey];
+    const shouldBill = fee > 0 && billTo === '實習單位';
+
+    if (!shouldBill) {
+      if (chargeId) {
+        await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId));
+        await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: '' });
+      }
+      continue;
+    }
+
+    const date = dateKeys.map((k) => visa[k]).find(Boolean) || new Date().toISOString().slice(0, 10);
+    const billToCompany = studentProjectClientPair(visa.studentId, ctx)?.client || '';
+    const payload = {
+      studentId: visa.studentId,
+      item,
+      purpose: `${item}（預計入台/離台頁面自動建立，跟客戶請款）`,
+      amount: fee,
+      date,
+      currency: '台幣',
+      type: '支出',
+      billToCompany,
+      invoiceType: '供應商發票',
+    };
+    if (chargeId) {
+      await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), payload);
+    } else {
+      const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
+      await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: ref.id });
+    }
+  }
+}
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
@@ -194,6 +244,10 @@ export default function ExpectedArrivalPage() {
     const payload = {};
     fields.forEach((f) => { payload[f.key] = data[f.key] || ''; });
     await update(visaId, payload);
+    if (fields === ARRIVAL_EXTRA_FIELDS) {
+      const visa = visaRecords.find((v) => v.id === visaId);
+      await syncArrivalFeeExpenses({ ...visa, ...payload, id: visaId }, ctx);
+    }
     setEditingExtras(null);
   }
 
