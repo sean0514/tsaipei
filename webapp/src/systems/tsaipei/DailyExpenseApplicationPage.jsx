@@ -5,7 +5,7 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
 import { exportEntityCSV } from '../../lib/csv';
-import { NOT_BILLABLE, dailyExpenseAmountTwd } from '../../lib/bonus';
+import { NOT_BILLABLE, dailyExpenseAmountTwd, dailyExpenseBillingAmountTwd } from '../../lib/bonus';
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
@@ -18,6 +18,16 @@ function amountDisplay(r) {
   const base = `${r.currency || '台幣'} ${Number(r.amount).toLocaleString()}`;
   if (!r.currency || r.currency === '台幣') return base;
   return `${base}（台幣 ${dailyExpenseAmountTwd(r).toLocaleString()}）`;
+}
+
+// 請款金額(billingAmount)沒填時(例如舊資料)退回顯示原始金額，跟
+// dailyExpenseBillingAmountTwd 的退回邏輯一致。
+function billingAmountDisplay(r) {
+  const val = r.billingAmount ?? r.amount;
+  if (!val) return '—';
+  const base = `${r.currency || '台幣'} ${Number(val).toLocaleString()}`;
+  if (!r.currency || r.currency === '台幣') return base;
+  return `${base}（台幣 ${dailyExpenseBillingAmountTwd(r).toLocaleString()}）`;
 }
 
 const STATUSES = ['待審核', '已核准', '已匯款', '退回'];
@@ -61,7 +71,8 @@ const FIELDS = [
   { key: 'item', label: '項目' },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'purpose', label: '用途說明', required: true },
-  { key: 'amount', label: '金額', type: 'number' },
+  { key: 'amount', label: '原始金額', type: 'number' },
+  { key: 'billingAmount', label: '請款金額(同步帶入原始金額，可另外調整)', type: 'number' },
   { key: 'twdAmount', label: '台幣金額(幣別非台幣時填，損益/請款計算需要台幣金額才能算進去)', type: 'number' },
   { key: 'invoiceType', label: '是否開立發票' },
   { key: 'invoiceReceived', label: '是否收到發票' },
@@ -160,7 +171,7 @@ export default function DailyExpenseApplicationPage() {
             <div className="card" key={status}>
               <h3 style={{ marginTop: 0 }}>{status}（{groups[status].length}）</h3>
               <div className="table-wrap sticky-header"><table>
-                <thead><tr><th>類型</th><th>申請人</th><th>須請款(實習單位)</th><th>學生姓名</th><th>項目</th><th>日期</th><th>用途說明</th><th>宿舍</th><th>金額</th><th>是否開立發票</th><th>是否收到發票</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
+                <thead><tr><th>類型</th><th>申請人</th><th>須請款(實習單位)</th><th>學生姓名</th><th>項目</th><th>日期</th><th>用途說明</th><th>宿舍</th><th>原始金額</th><th>請款金額</th><th>是否開立發票</th><th>是否收到發票</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
                 <tbody>
                   {groups[status].map((r) => (
                     <tr key={r.id}>
@@ -173,6 +184,7 @@ export default function DailyExpenseApplicationPage() {
                       <td>{r.purpose || '—'}</td>
                       <td>{r.item === DORM_ITEM ? (dormName(r.dormId) || '—') : '—'}</td>
                       <td>{amountDisplay(r)}</td>
+                      <td>{billingAmountDisplay(r)}</td>
                       <td>{r.invoiceType || '—'}</td>
                       <td>
                         {r.type === '收入' ? '—（收入免填）' : canModify(r) ? (
@@ -219,7 +231,7 @@ export default function DailyExpenseApplicationPage() {
                       )}
                     </tr>
                   ))}
-                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 13 : 12} className="muted">沒有資料</td></tr>}
+                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 14 : 13} className="muted">沒有資料</td></tr>}
                 </tbody>
               </table></div>
             </div>
@@ -230,7 +242,7 @@ export default function DailyExpenseApplicationPage() {
         <div className="card" style={{ marginTop: 16, overflowX: 'auto' }}>
           <h3 style={{ marginTop: 0 }}>已結案／已封存 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{closedList.length} 筆</span></h3>
           <div className="table-wrap sticky-header"><table>
-            <thead><tr><th>類型</th><th>申請人</th><th>須請款(實習單位)</th><th>學生姓名</th><th>項目</th><th>日期</th><th>用途說明</th><th>金額</th><th>狀態</th>{canEditPage && <th></th>}</tr></thead>
+            <thead><tr><th>類型</th><th>申請人</th><th>須請款(實習單位)</th><th>學生姓名</th><th>項目</th><th>日期</th><th>用途說明</th><th>原始金額</th><th>請款金額</th><th>狀態</th>{canEditPage && <th></th>}</tr></thead>
             <tbody>
               {closedList.map((r) => (
                 <tr key={r.id}>
@@ -242,6 +254,7 @@ export default function DailyExpenseApplicationPage() {
                   <td>{r.date || '—'}</td>
                   <td>{r.purpose || '—'}</td>
                   <td>{amountDisplay(r)}</td>
+                  <td>{billingAmountDisplay(r)}</td>
                   <td>{r.archived ? '已封存' : '已結案'}</td>
                   {canEditPage && (
                     <td className="row-actions">
@@ -252,7 +265,7 @@ export default function DailyExpenseApplicationPage() {
                   )}
                 </tr>
               ))}
-              {closedList.length === 0 && <tr><td colSpan={canEditPage ? 10 : 9} className="muted">沒有資料</td></tr>}
+              {closedList.length === 0 && <tr><td colSpan={canEditPage ? 11 : 10} className="muted">沒有資料</td></tr>}
             </tbody>
           </table></div>
         </div>
@@ -263,7 +276,7 @@ export default function DailyExpenseApplicationPage() {
 }
 
 function DailyExpenseFormModal({ initial, users, positions, students, matches, dormitories, onCancel, onSave }) {
-  const [form, setForm] = useState({ type: '支出', ...initial });
+  const [form, setForm] = useState({ type: '支出', ...initial, billingAmount: initial.billingAmount ?? initial.amount ?? '' });
   const [itemCustom, setItemCustom] = useState(initial.item && !ITEM_OPTIONS.includes(initial.item));
   const isIncome = form.type === '收入';
   const applicantLabel = isIncome ? '填表人' : '申請人';
@@ -345,8 +358,10 @@ function DailyExpenseFormModal({ initial, users, positions, students, matches, d
                     <select style={{ width: 90 }} value={form.currency || '台幣'} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
                       {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <input type="number" value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+                    <input type="number" value={form.amount || ''} onChange={(e) => { const nextAmount = e.target.value; const stillSynced = String(form.billingAmount ?? '') === String(form.amount ?? ''); setForm({ ...form, amount: nextAmount, billingAmount: stillSynced ? nextAmount : form.billingAmount }); }} />
                   </div>
+                ) : f.key === 'billingAmount' ? (
+                  <input type="number" value={form.billingAmount ?? ''} onChange={(e) => setForm({ ...form, billingAmount: e.target.value })} />
                 ) : f.key === 'invoiceType' ? (
                   <select value={form.invoiceType || ''} onChange={(e) => setForm({ ...form, invoiceType: e.target.value })}>
                     <option value="">請選擇</option>
