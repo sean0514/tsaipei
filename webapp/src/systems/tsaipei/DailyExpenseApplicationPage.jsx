@@ -123,6 +123,24 @@ export default function DailyExpenseApplicationPage() {
   // 收合區塊點開才會渲染，不用下載完整資料 CSV 再自己篩選。
   const closedList = rows.filter((r) => r.confirmedClosed || r.archived).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
+  // 可能重複的紀錄：同一位學生、同一個項目、同一個原始金額，而且不是
+  // 「宿舍設備/水費/電費/瓦斯費」這類本來就常常同學生同項目同金額重複
+  // 出現的固定支出(每個月都會有一筆一樣的，不算重複)。主要是為了抓出
+  // 自動連動(語文測驗安排/接送車輛安排/預計入台離台)因為連結欄位遺失
+  // 誤判成「還沒建立」而重複新增的紀錄；不論結案/封存都一併檢查，純粹
+  // 列出來提醒人工確認，不會自動刪除，避免誤刪真的是巧合同金額的紀錄。
+  const DUPLICATE_CHECK_EXCLUDE_ITEMS = ['宿舍設備', '水費', '電費', '瓦斯費'];
+  const duplicateGroups = (() => {
+    const byKey = {};
+    rows.forEach((r) => {
+      if (!r.studentId || !r.item || !r.amount) return;
+      if (DUPLICATE_CHECK_EXCLUDE_ITEMS.includes(r.item)) return;
+      const key = `${r.studentId}||${r.item}||${r.amount}`;
+      (byKey[key] ||= []).push(r);
+    });
+    return Object.values(byKey).filter((g) => g.length > 1);
+  })();
+
   async function handleSave(data) {
     try {
       if (data.id) {
@@ -165,6 +183,34 @@ export default function DailyExpenseApplicationPage() {
         </select>
         <button onClick={() => setShowClosed(!showClosed)}>{showClosed ? '隱藏' : '顯示'}已結案／已封存（{closedList.length}）</button>
       </div>
+      {duplicateGroups.length > 0 && (
+        <div className="card" style={{ marginBottom: 16, borderColor: 'var(--amber, #d97706)' }}>
+          <h3 style={{ marginTop: 0 }}>⚠️ 可能重複的紀錄（{duplicateGroups.length} 組）</h3>
+          <p className="muted" style={{ marginTop: -8 }}>同一位學生、同一個項目、同一個原始金額出現兩筆(含)以上，可能是自動連動的孤兒重複紀錄；純粹列出來提醒人工確認，不會自動刪除，請人工比對後保留正確的一筆、把多出來的刪掉。</p>
+          <div className="table-wrap"><table>
+            <thead><tr><th>學生</th><th>項目</th><th>原始金額</th><th>筆數</th><th>各筆狀態／日期</th></tr></thead>
+            <tbody>
+              {duplicateGroups.map((g) => (
+                <tr key={`${g[0].studentId}-${g[0].item}-${g[0].amount}`}>
+                  <td>{studentName(g[0].studentId) || '(未知)'}</td>
+                  <td>{g[0].item}</td>
+                  <td>{g[0].currency || '台幣'} {Number(g[0].amount).toLocaleString()}</td>
+                  <td>{g.length}</td>
+                  <td>
+                    {g.map((r) => (
+                      <div key={r.id} className="row-actions" style={{ marginBottom: 4 }}>
+                        <span className="tag">{r.status}{r.confirmedClosed ? '／已結案' : ''}{r.archived ? '／已封存' : ''}</span>
+                        <span>{r.date || '—'}</span>
+                        {canEditPage && <button onClick={() => setEditing(r)}>查看</button>}
+                      </div>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </div>
+      )}
       {loading ? <p className="muted">載入中…</p> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {STATUSES.map((status) => (
