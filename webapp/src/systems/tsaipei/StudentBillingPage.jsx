@@ -304,12 +304,6 @@ export default function StudentBillingPage() {
     upsertPayment(studentId, monthStr, { partialPayments: JSON.stringify(entries) });
   }
 
-  // 未繳總表「點金額標記」的快速動作：直接標記全額付清，收款日期預設今天。
-  function markFullyPaid(studentId, monthStr) {
-    const existing = paymentFor(studentId, monthStr);
-    upsertPayment(studentId, monthStr, { status: '全額付清', fullPaidDate: existing.fullPaidDate || new Date().toISOString().slice(0, 10) });
-  }
-
   // 系統管理員可以代任何層級確認；其他角色只能確認跟自己角色對應的那個
   // 層級，確保「會計確認」真的是會計人員按的，不是隨便哪個有編輯權限的人。
   function canConfirmLevel(level) {
@@ -764,6 +758,13 @@ export default function StudentBillingPage() {
     return r.finalRemaining || 0;
   }
 
+  // 溢繳金額：欠款結清後如果還有多收的錢，可以抵次月應繳金額——跟上面
+  // finalRemaining 一樣，取的是這個學生當年度最後一個有異動(欠款或溢繳)
+  // 的月份算出來的結果，不是把12個月的溢繳加起來。
+  function finalOverpaidCredit(r) {
+    return r.finalCreditAfter || 0;
+  }
+
   // 未繳總表用來分類的「宿舍」：優先挑現在還住著的那筆住宿紀錄(沒有退宿日，
   // 或退宿日還沒到)；如果都已退宿，退回挑最近一次入住的那筆，確保每個學生
   // 都歸類得到一個宿舍。一位學生一整年可能換過宿舍，這裡只取一個代表性的
@@ -784,7 +785,11 @@ export default function StudentBillingPage() {
     for (let m = 1; m <= 12; m++) {
       const monthStr = `${year}-${String(m).padStart(2, '0')}`;
       const ledgerEntry = ledger[monthStr];
-      if (!ledgerEntry || !ledgerEntry.remaining) continue;
+      // 欠款跟溢繳都算「有異動」要列進來——只看 remaining 的話，債務被
+      // 後面月份的溢繳整筆沖掉時那個月會被跳過，entry.finalRemaining/
+      // finalCreditAfter 就會停在沖掉前的舊狀態，變成明明已經轉成溢繳
+      // 了，總表卻還顯示成欠款。
+      if (!ledgerEntry || (!ledgerEntry.remaining && !ledgerEntry.creditAfter)) continue;
       const entry = (unpaidByStudent[studentId] ||= {
         studentId,
         studentName: studentFullLabel(students.find((s) => s.id === studentId)),
@@ -796,6 +801,7 @@ export default function StudentBillingPage() {
       });
       entry.months[m] = ledgerEntry.monthlyUnpaid;
       entry.finalRemaining = ledgerEntry.remaining;
+      entry.finalCreditAfter = ledgerEntry.creditAfter;
       const p = paymentFor(studentId, monthStr);
       if (p.updatedBy) entry.operators.add(p.updatedBy);
       // 這筆收款紀錄確實有人動過(先繳部分)，但沒有 updatedBy——代表是
@@ -820,6 +826,7 @@ export default function StudentBillingPage() {
       const row = { dorm: r.dorm, studentName: r.studentName, internship: r.internship, operators: operatorsLabel(r) };
       MONTH_NUMS.forEach((m) => { row[`m${m}`] = r.months[m] || ''; });
       row.total = finalUnpaidBalance(r);
+      row.overpaidCredit = finalOverpaidCredit(r);
       return row;
     });
     // 下載時的總計：最後補一列每月加總+總計欄位的大計，跟畫面上表格底部
@@ -827,10 +834,11 @@ export default function StudentBillingPage() {
     const grandTotalRow = { dorm: '總計', studentName: '', internship: '', operators: '' };
     MONTH_NUMS.forEach((m) => { grandTotalRow[`m${m}`] = filteredUnpaid.reduce((sum, r) => sum + (r.months[m] || 0), 0) || ''; });
     grandTotalRow.total = unpaidGrandTotal;
+    grandTotalRow.overpaidCredit = filteredUnpaid.reduce((sum, r) => sum + finalOverpaidCredit(r), 0);
     exportEntityCSV([...rows, grandTotalRow], [
       { key: 'dorm', label: '宿舍' }, { key: 'studentName', label: '學生' }, { key: 'internship', label: '實習單位' }, { key: 'operators', label: '核准人(標記收款的人)' },
       ...MONTH_NUMS.map((m) => ({ key: `m${m}`, label: `${m}月` })),
-      { key: 'total', label: '總計' },
+      { key: 'total', label: '總計' }, { key: 'overpaidCredit', label: '溢繳餘額(可抵次月)' },
     ], `學生請款未繳總表_${year}`);
   }
 
@@ -861,7 +869,7 @@ export default function StudentBillingPage() {
             {view === 'monthly'
               ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
               : view === 'unpaid'
-              ? '依選定年度逐月顯示「這個月自己」還欠多少(不累加前面月份留下來的欠款/溢繳，每個月只看那個月自己的應繳金額扣掉那個月自己收到的錢)；某個月完全不欠才會從該月欄位消失(但只要當年度還有欠款，這個學生還是會列在總表上)；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」才是依學生收款總帳累計到當年度最後一個有欠款的月份為止、真正還欠多少(=年底結餘，已經把每個月的欠款/溢繳沖抵過)，不是把12個月的數字加起來；核准人=這個學生有未繳月份裡標記過收款狀態的人'
+              ? '依選定年度逐月顯示「這個月自己」還欠多少(不累加前面月份留下來的欠款/溢繳，每個月只看那個月自己的應繳金額扣掉那個月自己收到的錢)；某個月完全不欠才會從該月欄位消失(但只要當年度還有欠款或溢繳，這個學生還是會列在總表上)；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」才是依學生收款總帳累計到當年度最後一個有異動的月份為止、真正還欠多少(=年底結餘，已經把每個月的欠款/溢繳沖抵過)，不是把12個月的數字加起來；欠款結清後如果還有多收的錢，「總計」底下會顯示「溢繳」金額(可以抵次月應繳金額)；核准人=這個學生有未繳月份裡標記過收款狀態的人'
               : '記錄每一筆實際收到的錢(現金/轉帳)；下拉選單先選廠商、再從該廠商底下的學生選學生(廠商只是篩選用，不會另外存檔，一律依選到的學生即時帶出目前的實習單位)；依廠商分組排序顯示；核准流程比照日常支出申請模式，會計/財務/系統管理員各自獨立按確認(系統管理員可以代任何層級確認)；收款日期選定後會自動帶入所在的收款月份(月份也可以手動改成不同的值)；輸入的收款金額會自動同步寫進「分月明細」當月的收款紀錄(先繳部分)裡，不用兩邊分別填；已經標記「全額付清」的月份不會被這裡的金額自動覆蓋'}
           </div>
         </div>
@@ -1009,12 +1017,13 @@ export default function StudentBillingPage() {
                   const dormTotal = dormRows.reduce((sum, r) => sum + finalUnpaidBalance(r), 0);
                   return (
                     <div className="card" key={dorm} style={{ overflowX: 'auto' }}>
-                      <h3 style={{ marginTop: 0 }}>{dorm} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{dormRows.length} 位學生，合計 {dormTotal.toLocaleString()} 元{canEditPage && '（點金額可直接標記該月全額付清；先繳部分的差額要到分月明細填寫）'}</span></h3>
+                      <h3 style={{ marginTop: 0 }}>{dorm} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{dormRows.length} 位學生，合計 {dormTotal.toLocaleString()} 元</span></h3>
                       <div className="table-wrap sticky-header"><table>
                         <thead><tr><th>學生</th><th>實習單位</th><th>核准人</th>{MONTH_NUMS.map((m) => <th key={m}>{m}月</th>)}<th>總計</th></tr></thead>
                         <tbody>
                           {dormRows.map((r) => {
                             const rowTotal = finalUnpaidBalance(r);
+                            const overpaidCredit = finalOverpaidCredit(r);
                             return (
                               <tr key={r.studentId}>
                                 <td style={{ fontWeight: 600 }}>{r.studentName}</td>
@@ -1022,22 +1031,14 @@ export default function StudentBillingPage() {
                                 <td>{operatorsLabel(r)}</td>
                                 {MONTH_NUMS.map((m) => {
                                   const amt = r.months[m] || 0;
-                                  if (!amt) return <td key={m}>—</td>;
-                                  return (
-                                    <td key={m}>
-                                      {canEditPage ? (
-                                        <button
-                                          className="link-button"
-                                          title="點選標記這個月全額付清"
-                                          onClick={() => markFullyPaid(r.studentId, `${year}-${String(m).padStart(2, '0')}`)}
-                                        >
-                                          {amt.toLocaleString()}
-                                        </button>
-                                      ) : amt.toLocaleString()}
-                                    </td>
-                                  );
+                                  return <td key={m}>{amt ? amt.toLocaleString() : '—'}</td>;
                                 })}
-                                <td style={{ fontWeight: 600 }}>{rowTotal.toLocaleString()}</td>
+                                <td style={{ fontWeight: 600 }}>
+                                  {rowTotal.toLocaleString()}
+                                  {rowTotal === 0 && overpaidCredit > 0 && (
+                                    <div className="muted" style={{ fontWeight: 400, fontSize: 12 }}>溢繳 {overpaidCredit.toLocaleString()}（可抵次月）</div>
+                                  )}
+                                </td>
                               </tr>
                             );
                           })}
