@@ -285,7 +285,10 @@ export default function ClientBillingPage() {
                   <td>{r.total.toLocaleString()}</td>
                   <td>{r.totalDays} 天</td>
                   <td>{r.locked ? <span className="tag tag-green">已封存</span> : <span className="muted status-text">即時試算</span>}</td>
-                  <td className="row-actions">
+                  {/* 欄位很多(18欄)，動作欄太窄的話按鈕會被擠到自動換行，變成同一個
+                      客戶的這一列比其他列高出一截，看起來像表格沒對齊——這裡強制
+                      按鈕排一行，欄位不夠寬就交給 .table-wrap 的水平捲動，不要換行。 */}
+                  <td className="row-actions" style={{ flexWrap: 'nowrap' }}>
                     <button disabled={busyKey === key} onClick={() => handleDownload(r)}>{busyKey === key ? '產生中…' : '下載請款單'}</button>
                     {canEditPage && <button onClick={() => handleStartEdit(r)}>編輯</button>}
                     {canEditPage && (r.locked
