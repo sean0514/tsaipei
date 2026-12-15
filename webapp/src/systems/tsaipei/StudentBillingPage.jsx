@@ -765,6 +765,13 @@ export default function StudentBillingPage() {
     return r.finalCreditAfter || 0;
   }
 
+  // 未繳總表的「總計」/合計數字：還欠錢就是正數，結清後還有溢繳就顯示成
+  // 負數(用負號表示「倒欠」學生，可以抵次月應繳金額)，不用另外加文字說明。
+  function netUnpaidBalance(r) {
+    const owed = finalUnpaidBalance(r);
+    return owed > 0 ? owed : -finalOverpaidCredit(r);
+  }
+
   // 未繳總表用來分類的「宿舍」：優先挑現在還住著的那筆住宿紀錄(沒有退宿日，
   // 或退宿日還沒到)；如果都已退宿，退回挑最近一次入住的那筆，確保每個學生
   // 都歸類得到一個宿舍。一位學生一整年可能換過宿舍，這裡只取一個代表性的
@@ -815,7 +822,10 @@ export default function StudentBillingPage() {
     .filter((r) => !unpaidQuery || `${r.studentName} ${r.internship} ${r.dorm}`.toLowerCase().includes(unpaidQuery))
     .sort((a, b) => a.studentName.localeCompare(b.studentName));
   const MONTH_NUMS = Array.from({ length: 12 }, (_, i) => i + 1);
+  // unpaidGrandTotal 給下載 CSV 用(純欠款加總，另外有獨立的溢繳欄位)；
+  // unpaidNetGrandTotal 給畫面顯示用(欠款正數/溢繳負數合併成一個數字)。
   const unpaidGrandTotal = filteredUnpaid.reduce((sum, r) => sum + finalUnpaidBalance(r), 0);
+  const unpaidNetGrandTotal = filteredUnpaid.reduce((sum, r) => sum + netUnpaidBalance(r), 0);
 
   const unpaidByDorm = {};
   filteredUnpaid.forEach((r) => { (unpaidByDorm[r.dorm] ||= []).push(r); });
@@ -869,7 +879,7 @@ export default function StudentBillingPage() {
             {view === 'monthly'
               ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
               : view === 'unpaid'
-              ? '依選定年度逐月顯示「這個月自己」還欠多少(不累加前面月份留下來的欠款/溢繳，每個月只看那個月自己的應繳金額扣掉那個月自己收到的錢)；某個月完全不欠才會從該月欄位消失(但只要當年度還有欠款或溢繳，這個學生還是會列在總表上)；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」才是依學生收款總帳累計到當年度最後一個有異動的月份為止、真正還欠多少(=年底結餘，已經把每個月的欠款/溢繳沖抵過)，不是把12個月的數字加起來；欠款結清後如果還有多收的錢，「總計」底下會顯示「溢繳」金額(可以抵次月應繳金額)；核准人=這個學生有未繳月份裡標記過收款狀態的人'
+              ? '依選定年度逐月顯示「這個月自己」還欠多少(不累加前面月份留下來的欠款/溢繳，每個月只看那個月自己的應繳金額扣掉那個月自己收到的錢)；某個月完全不欠才會從該月欄位消失(但只要當年度還有欠款或溢繳，這個學生還是會列在總表上)；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」才是依學生收款總帳累計到當年度最後一個有異動的月份為止、真正還欠多少(=年底結餘，已經把每個月的欠款/溢繳沖抵過)，不是把12個月的數字加起來；欠款結清後如果還有多收的錢，「總計」會顯示成負數(綠字)，代表這個學生目前是溢繳狀態、可以抵次月應繳金額；核准人=這個學生有未繳月份裡標記過收款狀態的人'
               : '記錄每一筆實際收到的錢(現金/轉帳)；下拉選單先選廠商、再從該廠商底下的學生選學生(廠商只是篩選用，不會另外存檔，一律依選到的學生即時帶出目前的實習單位)；依廠商分組排序顯示；核准流程比照日常支出申請模式，會計/財務/系統管理員各自獨立按確認(系統管理員可以代任何層級確認)；收款日期選定後會自動帶入所在的收款月份(月份也可以手動改成不同的值)；輸入的收款金額會自動同步寫進「分月明細」當月的收款紀錄(先繳部分)裡，不用兩邊分別填；已經標記「全額付清」的月份不會被這裡的金額自動覆蓋'}
           </div>
         </div>
@@ -1014,7 +1024,7 @@ export default function StudentBillingPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                 {unpaidDormKeys.map((dorm) => {
                   const dormRows = unpaidByDorm[dorm];
-                  const dormTotal = dormRows.reduce((sum, r) => sum + finalUnpaidBalance(r), 0);
+                  const dormTotal = dormRows.reduce((sum, r) => sum + netUnpaidBalance(r), 0);
                   return (
                     <div className="card" key={dorm} style={{ overflowX: 'auto' }}>
                       <h3 style={{ marginTop: 0 }}>{dorm} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{dormRows.length} 位學生，合計 {dormTotal.toLocaleString()} 元</span></h3>
@@ -1022,8 +1032,7 @@ export default function StudentBillingPage() {
                         <thead><tr><th>學生</th><th>實習單位</th><th>核准人</th>{MONTH_NUMS.map((m) => <th key={m}>{m}月</th>)}<th>總計</th></tr></thead>
                         <tbody>
                           {dormRows.map((r) => {
-                            const rowTotal = finalUnpaidBalance(r);
-                            const overpaidCredit = finalOverpaidCredit(r);
+                            const rowTotal = netUnpaidBalance(r);
                             return (
                               <tr key={r.studentId}>
                                 <td style={{ fontWeight: 600 }}>{r.studentName}</td>
@@ -1033,12 +1042,7 @@ export default function StudentBillingPage() {
                                   const amt = r.months[m] || 0;
                                   return <td key={m}>{amt ? amt.toLocaleString() : '—'}</td>;
                                 })}
-                                <td style={{ fontWeight: 600 }}>
-                                  {rowTotal.toLocaleString()}
-                                  {rowTotal === 0 && overpaidCredit > 0 && (
-                                    <div className="muted" style={{ fontWeight: 400, fontSize: 12 }}>溢繳 {overpaidCredit.toLocaleString()}（可抵次月）</div>
-                                  )}
-                                </td>
+                                <td style={{ fontWeight: 600, color: rowTotal < 0 ? 'var(--success, #15803d)' : undefined }}>{rowTotal.toLocaleString()}</td>
                               </tr>
                             );
                           })}
@@ -1056,7 +1060,7 @@ export default function StudentBillingPage() {
                     </div>
                   );
                 })}
-                <p className="muted" style={{ margin: 0 }}>{year}年全部宿舍合計 {filteredUnpaid.length} 位學生，{unpaidGrandTotal.toLocaleString()} 元</p>
+                <p className="muted" style={{ margin: 0 }}>{year}年全部宿舍合計 {filteredUnpaid.length} 位學生，{unpaidNetGrandTotal.toLocaleString()} 元</p>
               </div>
             )
           )}
