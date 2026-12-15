@@ -336,6 +336,10 @@ th.sticky-col { z-index: 2; }
    推走），所以這裡額外限制高度並開啟縱向捲動，讓表格內容自己捲動。 */
 .table-wrap.sticky-header { max-height: 70vh; overflow-y: auto; }
 .table-wrap.sticky-header table thead th { position: sticky; top: 0; background: var(--panel); z-index: 3; }
+/* 欄位特別多的表格(例如客戶請款計算)用這個縮小字體/間距，盡量讓整張
+   表格在一般螢幕寬度內顯示完整，不用再左右捲動；欄位真的擠不下時還是
+   交給 .table-wrap 的 overflow-x: auto 處理，不會被切掉看不到。 */
+.table-compact table th, .table-compact table td { padding: 4px 6px; font-size: 11.5px; white-space: nowrap; }
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .page-header h2 { font-family: var(--heading-font); margin: 0; font-size: 20px; }
 .page-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
