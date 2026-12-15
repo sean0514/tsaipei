@@ -226,13 +226,13 @@ export default function ClientBillingPage() {
 
   return (
     <div className="content">
-      <div className="page-header"><div><h2>客戶請款計算</h2><div className="page-desc">依月份自動試算：客戶費用建檔金額 ÷ 當月天數 × 學生當月在台天數，以實習單位（專案＋客戶）加總</div></div></div>
+      <div className="page-header"><div><h2>客戶請款計算</h2><div className="page-desc">依月份自動試算：客戶費用建檔金額 ÷ 當月天數 × 學生當月在台天數，以實習單位（專案＋客戶）加總；下表除「稅金」「合計總額」外，其餘金額欄位皆為未稅金額</div></div></div>
       <p className="muted">依月份自動試算：依「實習單位（專案編號＋客戶）」把所有學生當月在台天數加總，乘以客戶費用建檔的月費率÷當月天數。</p>
       <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} style={{ marginBottom: 12 }} />
       <ClientBillingChart rows={rows} />
       <div className="card" style={{ overflowX: 'auto' }}>
-        <div className="table-wrap sticky-header"><table>
-          <thead><tr><th>客戶</th><th>專案編號</th><th>文件費(未稅)</th><th>機票費(未稅)</th><th>體檢費(未稅)</th><th>服務費(未稅)</th><th>宿舍費(未稅)</th><th>宿管費(未稅)</th><th>宿舍其他費用(廠商代付未稅)</th><th>代墊費用(鈞羽未稅)</th><th>稅金5%</th><th>代收宿舍費</th><th>代墊費用(供應商)</th><th>代收代付(水電瓦斯)</th><th>合計總額</th><th>在台總天數</th><th>狀態</th><th></th></tr></thead>
+        <div className="table-wrap sticky-header table-compact"><table>
+          <thead><tr><th>客戶</th><th>專案編號</th><th>文件費</th><th>機票費</th><th>體檢費</th><th>服務費</th><th>宿舍費</th><th>宿管費</th><th>宿舍其他費用</th><th>代墊費用(鈞羽)</th><th>稅金5%</th><th>代收宿舍費</th><th>代墊費用(供應商)</th><th>代收代付(水電)</th><th>合計總額</th><th>總天數</th><th>狀態</th><th></th></tr></thead>
           <tbody>
             {rows.map((r) => {
               const key = `${r.projectCode}||${r.client}`;
