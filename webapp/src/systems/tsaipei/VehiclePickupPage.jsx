@@ -17,6 +17,16 @@ const BILL_TO_OPTIONS = ['實習單位', '鈞羽', '學生'];
 // 0，之前建立的連動紀錄要跟著刪掉，不留孤兒紀錄。
 const VEHICLE_FEE_ITEM = '車資費用';
 
+// 補跑同步是靠「這筆安排紀錄還沒有連結 id」來判斷要不要建立，但從呼叫
+// addDoc 到連結 id 寫回 tsaipei_vehicleArrangements、再經由 Firestore
+// 即時監聽傳回本地端的 arrangements，中間有網路來回的時間差；這段時間內
+// 只要同一個 useEffect 因為其他筆安排紀錄的變動又重新執行一次，就會看到
+// 同一筆安排紀錄「還沒有連結 id」而重複呼叫 syncVehicleFeeExpense，建出
+// 好幾筆重複紀錄(实际发生过：好幾位學生各自被建立了 5 筆一樣的車資費用)。
+// 用這個 Set 記住「正在同步中」的安排紀錄 id，同步完成前即使 effect 又
+// 重新執行，也會跳過，避免同一筆安排紀錄被同時重複處理。
+const vehicleFeeSyncInFlight = new Set();
+
 // 找出同一位學生底下、項目/用途說明都跟車資費用連動一致，但還沒有被任何
 // 安排紀錄串連回來(dailyExpenseApplicationId 沒有指到它)的既有日常支出
 // 申請。連結欄位如果因故不見了，用這個找回既有紀錄重新串連，避免誤判成
@@ -135,7 +145,9 @@ export default function VehiclePickupPage() {
     arrangements.forEach((a) => {
       const fee = Number(a.fee) || 0;
       if (fee > 0 && a.billTo === '實習單位' && !a.dailyExpenseApplicationId) {
-        syncVehicleFeeExpense(a, ctx);
+        if (vehicleFeeSyncInFlight.has(a.id)) return;
+        vehicleFeeSyncInFlight.add(a.id);
+        syncVehicleFeeExpense(a, ctx).finally(() => vehicleFeeSyncInFlight.delete(a.id));
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
