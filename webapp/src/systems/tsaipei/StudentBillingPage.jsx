@@ -89,6 +89,11 @@ function residentOverlapDays(h, range) {
 
 const PAYMENT_STATUSES = ['未收款', '先繳部分', '全額付清'];
 
+// 財務收款紀錄：獨立於上面「分月明細」的收款狀態之外，記錄每一筆實際
+// 收到的錢(現金/轉帳)，核准流程比照日常支出申請模式——會計/財務/系統
+// 管理員各自獨立確認，跟 CONFIRM_LEVELS 共用同一套角色限制(canConfirmLevel)。
+const PAYMENT_METHODS = ['現金', '轉帳'];
+
 // 確認繳款人：三個審核層級各自獨立按確認，不用照順序，系統管理員可以代
 // 任何層級確認。每個層級各自記錄確認人姓名(按下按鈕當下登入者的名字)跟
 // 確認時間，存在跟收款狀態同一筆 tsaipei_studentBillingPayments 紀錄裡。
@@ -212,6 +217,9 @@ export default function StudentBillingPage() {
   const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
   const { rows: payments, add: addPayment, update: updatePayment } = useCollection('tsaipei_studentBillingPayments');
   const { rows: billingLocks, add: addBillingLock, remove: removeBillingLock } = useCollection('tsaipei_studentBillingLocks');
+  const {
+    rows: financeReceipts, add: addFinanceReceipt, update: updateFinanceReceipt, remove: removeFinanceReceipt,
+  } = useCollection('tsaipei_financeReceipts');
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
@@ -334,6 +342,97 @@ export default function StudentBillingPage() {
       upsertPayment(studentId, monthStr, { [byKey]: '', [atKey]: '' });
     } else {
       upsertPayment(studentId, monthStr, { [byKey]: operatorName, [atKey]: new Date().toISOString() });
+    }
+  }
+
+  // 財務收款紀錄的廠商欄位不落地儲存，直接依選的學生即時帶出目前的
+  // 實習單位(跟 發薪銀行/證明等級 同一套「自動帶入」慣例)，避免學生換
+  // 專案/客戶後舊紀錄的廠商卡在存檔當下那個名字沒有跟著更新。
+  function vendorFor(studentId) {
+    return studentProjectClientPair(studentId, pairCtx)?.client || '';
+  }
+
+  // 輸入的收款金額自動帶入(同步寫進)「分月明細」當月的收款紀錄裡，不用
+  // 工作人員自己手動在兩個地方分別填一次——每一筆收款紀錄各自用
+  // financeReceiptId 標記自己對應 partialPayments 裡的哪一筆，金額/日期/
+  // 付款方式改變時更新同一筆，金額歸零(刪除這筆收款紀錄)時從陣列移除。
+  // 已經標記「全額付清」的月份視為已經結清，不再自動覆蓋，避免跟手動
+  // 標記全額付清的操作互相打架。
+  async function syncFinanceReceiptToPayment(receipt) {
+    if (!receipt.studentId || !receipt.month) return;
+    try {
+      const existing = payments.find((p) => p.studentId === receipt.studentId && p.month === receipt.month);
+      const current = effectivePayment(existing);
+      if (current.status === '全額付清') return;
+      const entries = parsePartialPayments(current.partialPayments);
+      const idx = entries.findIndex((e) => e.financeReceiptId === receipt.id);
+      const amount = Number(receipt.amount) || 0;
+      if (amount > 0) {
+        const entry = { amount, date: receipt.date || '', payMethod: receipt.payMethod || '', financeReceiptId: receipt.id };
+        if (idx >= 0) entries[idx] = { ...entries[idx], ...entry };
+        else entries.push(entry);
+      } else if (idx >= 0) {
+        entries.splice(idx, 1);
+      }
+      const status = entries.length ? '先繳部分' : (current.status === '先繳部分' ? '未收款' : current.status);
+      const patch = { partialPayments: JSON.stringify(entries), status, updatedBy: operatorName, updatedAt: new Date().toISOString() };
+      if (existing) await updatePayment(existing.id, patch);
+      else if (amount > 0) await addPayment({ studentId: receipt.studentId, month: receipt.month, fullPaidDate: '', ...patch });
+    } catch (err) {
+      console.error('同步收款紀錄到分月明細失敗', err);
+    }
+  }
+
+  async function handleAddFinanceReceipt() {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      await addFinanceReceipt({ studentId: '', payMethod: '現金', amount: '', date: today, month: today.slice(0, 7) });
+    } catch (err) {
+      alert(`新增失敗：${err.message || err}`);
+    }
+  }
+
+  // 收款日期改變時，如果收款月份原本跟舊日期是同一個月(還沒被手動改成
+  // 不同的月份)，就跟著自動帶入新日期所在的月份；如果使用者已經手動把
+  // 月份改成跟日期對不上的值，則視為刻意覆蓋，不再自動跟著日期跑。
+  function handleFinanceReceiptDateChange(r, date) {
+    const stillSynced = !r.date || r.month === r.date.slice(0, 7);
+    handleUpdateFinanceReceipt(r, stillSynced ? { date, month: date ? date.slice(0, 7) : r.month } : { date });
+  }
+
+  async function handleUpdateFinanceReceipt(r, patch) {
+    try {
+      await updateFinanceReceipt(r.id, patch);
+      const next = { ...r, ...patch };
+      const movedStudentOrMonth = ('studentId' in patch || 'month' in patch) && (r.studentId !== next.studentId || r.month !== next.month);
+      if (movedStudentOrMonth) await syncFinanceReceiptToPayment({ ...r, amount: 0 });
+      await syncFinanceReceiptToPayment(next);
+    } catch (err) {
+      alert(`儲存失敗：${err.message || err}`);
+    }
+  }
+
+  async function handleRemoveFinanceReceipt(r) {
+    if (!window.confirm('確定要刪除這筆收款紀錄嗎？')) return;
+    try {
+      await removeFinanceReceipt(r.id);
+      await syncFinanceReceiptToPayment({ ...r, amount: 0 });
+    } catch (err) {
+      alert(`刪除失敗：${err.message || err}`);
+    }
+  }
+
+  // 系統管理員可以代任何層級確認；其他角色只能確認跟自己角色對應的那個
+  // 層級——跟上面分月明細的 canConfirmLevel 同一套角色限制，比照日常
+  // 支出申請模式(會計/財務/系統管理員各自獨立核准)。
+  function handleToggleFinanceReceiptConfirm(r, level) {
+    const byKey = `${level.key}ConfirmedBy`;
+    const atKey = `${level.key}ConfirmedAt`;
+    if (r[byKey]) {
+      if (!window.confirm(`確定要取消「${level.label}」的確認嗎？`)) return;
+      updateFinanceReceipt(r.id, { [byKey]: '', [atKey]: '' });
+    } else {
+      updateFinanceReceipt(r.id, { [byKey]: operatorName, [atKey]: new Date().toISOString() });
     }
   }
 
@@ -728,6 +827,18 @@ export default function StudentBillingPage() {
     ], `學生請款未繳總表_${year}`);
   }
 
+  // 財務收款紀錄：依廠商分組顯示(廠商從學生目前的實習單位即時帶出，不落地
+  // 儲存)，群組依名稱排序；同一個廠商底下再依收款月份/收款日期新到舊排序。
+  const financeGroups = {};
+  financeReceipts.forEach((r) => {
+    const key = vendorFor(r.studentId) || '（未選擇學生／無廠商）';
+    (financeGroups[key] ||= []).push(r);
+  });
+  const financeGroupKeys = Object.keys(financeGroups).sort((a, b) => a.localeCompare(b));
+  financeGroupKeys.forEach((key) => {
+    financeGroups[key].sort((a, b) => (b.month || '').localeCompare(a.month || '') || (b.date || '').localeCompare(a.date || ''));
+  });
+
   const loading = loadingHousing;
 
   return (
@@ -738,12 +849,15 @@ export default function StudentBillingPage() {
           <div className="page-desc">
             {view === 'monthly'
               ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
-              : '依學生收款總帳列出選定年度每個月累計到當月底為止還欠多少(已經把前面月份的欠款/溢繳都算進去，後面月份補繳或溢繳會直接沖掉之前欠款，不會一直卡在原本那個月不動)；某個月完全不欠才會從總表消失；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」是這個學生當年度最後一個月的累計欠款(=年底結餘)，不是把12個月的數字加起來(因為每個月的數字已經是累計的，加起來會重複算到同一筆欠款)；核准人=這個學生有未繳月份裡標記過收款狀態的人'}
+              : view === 'unpaid'
+              ? '依學生收款總帳列出選定年度每個月累計到當月底為止還欠多少(已經把前面月份的欠款/溢繳都算進去，後面月份補繳或溢繳會直接沖掉之前欠款，不會一直卡在原本那個月不動)；某個月完全不欠才會從總表消失；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」是這個學生當年度最後一個月的累計欠款(=年底結餘)，不是把12個月的數字加起來(因為每個月的數字已經是累計的，加起來會重複算到同一筆欠款)；核准人=這個學生有未繳月份裡標記過收款狀態的人'
+              : '記錄每一筆實際收到的錢(現金/轉帳)；廠商依選的學生即時帶出目前的實習單位，依廠商分組排序顯示；核准流程比照日常支出申請模式，會計/財務/系統管理員各自獨立按確認(系統管理員可以代任何層級確認)；收款日期選定後會自動帶入所在的收款月份(月份也可以手動改成不同的值)；輸入的收款金額會自動同步寫進「分月明細」當月的收款紀錄(先繳部分)裡，不用兩邊分別填；已經標記「全額付清」的月份不會被這裡的金額自動覆蓋'}
           </div>
         </div>
         <div className="row-actions">
           <button className={view === 'monthly' ? 'primary' : ''} onClick={() => setView('monthly')}>分月明細</button>
           <button className={view === 'unpaid' ? 'primary' : ''} onClick={() => setView('unpaid')}>未繳總表</button>
+          <button className={view === 'finance' ? 'primary' : ''} onClick={() => setView('finance')}>財務收款紀錄</button>
         </div>
       </div>
       {studentsWithUnsafeNames.length > 0 && (
@@ -876,7 +990,7 @@ export default function StudentBillingPage() {
             )
           )}
         </>
-      ) : (
+      ) : view === 'unpaid' ? (
         <>
           <div className="row-actions" style={{ marginBottom: 16 }}>
             <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value) || currentYear())} style={{ width: 100 }} />
@@ -940,6 +1054,90 @@ export default function StudentBillingPage() {
                 <p className="muted" style={{ margin: 0 }}>{year}年全部宿舍合計 {filteredUnpaid.length} 位學生，{unpaidGrandTotal.toLocaleString()} 元</p>
               </div>
             )
+          )}
+        </>
+      ) : (
+        <>
+          {canEditPage && (
+            <div className="row-actions" style={{ marginBottom: 16 }}>
+              <button className="primary" onClick={handleAddFinanceReceipt}>+ 新增收款紀錄</button>
+            </div>
+          )}
+          {financeGroupKeys.length === 0 ? <p className="muted">目前沒有收款紀錄。</p> : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {financeGroupKeys.map((vendor) => (
+                <div className="card" key={vendor}>
+                  <h3 style={{ marginTop: 0 }}>{vendor} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{financeGroups[vendor].length} 筆</span></h3>
+                  <div className="table-wrap sticky-header"><table>
+                    <thead><tr><th>廠商</th><th>學生</th><th>付款方式</th><th>收款金額</th><th>收款月份</th><th>收款日期</th><th>會計核准</th><th>財務核准</th><th>系統管理員核准</th>{canEditPage && <th></th>}</tr></thead>
+                    <tbody>
+                      {financeGroups[vendor].map((r) => (
+                        <tr key={r.id}>
+                          <td>{vendorFor(r.studentId) || '—'}</td>
+                          <td>
+                            {canEditPage ? (
+                              <select value={r.studentId || ''} onChange={(e) => handleUpdateFinanceReceipt(r, { studentId: e.target.value })}>
+                                <option value="">請選擇</option>
+                                {students.map((s) => <option key={s.id} value={s.id}>{studentFullLabel(s)}</option>)}
+                              </select>
+                            ) : (studentFullLabel(students.find((s) => s.id === r.studentId)))}
+                          </td>
+                          <td>
+                            {canEditPage ? (
+                              <select value={r.payMethod || '現金'} onChange={(e) => handleUpdateFinanceReceipt(r, { payMethod: e.target.value })}>
+                                {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+                              </select>
+                            ) : (r.payMethod || '—')}
+                          </td>
+                          <td>
+                            {canEditPage ? (
+                              <input
+                                key={`amount-${r.id}-${r.amount}`}
+                                type="number"
+                                defaultValue={r.amount || ''}
+                                onBlur={(e) => handleUpdateFinanceReceipt(r, { amount: e.target.value })}
+                                style={{ width: 100 }}
+                              />
+                            ) : (Number(r.amount || 0).toLocaleString())}
+                          </td>
+                          <td>
+                            {canEditPage ? (
+                              <input type="month" value={r.month || ''} onChange={(e) => handleUpdateFinanceReceipt(r, { month: e.target.value })} style={{ width: 130 }} />
+                            ) : (r.month || '—')}
+                          </td>
+                          <td>
+                            {canEditPage ? (
+                              <input type="date" value={r.date || ''} onChange={(e) => handleFinanceReceiptDateChange(r, e.target.value)} style={{ width: 140 }} />
+                            ) : (r.date || '—')}
+                          </td>
+                          {CONFIRM_LEVELS.map((level) => {
+                            const confirmedBy = r[`${level.key}ConfirmedBy`];
+                            const canAct = canConfirmLevel(level);
+                            return (
+                              <td key={level.key}>
+                                {confirmedBy ? (
+                                  <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                                    <span className="tag tag-green">{confirmedBy}</span>
+                                    {canAct && <button onClick={() => handleToggleFinanceReceiptConfirm(r, level)}>取消</button>}
+                                  </div>
+                                ) : canAct ? (
+                                  <button onClick={() => handleToggleFinanceReceiptConfirm(r, level)}>{level.label}核准</button>
+                                ) : (
+                                  <span className="muted">未核准</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                          {canEditPage && (
+                            <td><button className="danger" onClick={() => handleRemoveFinanceReceipt(r)}>刪除</button></td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table></div>
+                </div>
+              ))}
+            </div>
           )}
         </>
       )}
