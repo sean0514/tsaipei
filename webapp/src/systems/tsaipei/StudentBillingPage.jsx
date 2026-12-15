@@ -418,6 +418,20 @@ export default function StudentBillingPage() {
     }
   }
 
+  // 複製成新的一筆收款紀錄，不帶 id、不帶已經按過的會計/財務/系統管理員
+  // 確認(複製出來的是全新一筆，要重新走一次核准)，其他欄位照抄；新的
+  // 這筆存檔後會自動同步進「分月明細」當月的收款紀錄，跟正常新增一筆
+  // 填好金額一樣。
+  async function handleDuplicateFinanceReceipt(r) {
+    try {
+      const data = { studentId: r.studentId, payMethod: r.payMethod, amount: r.amount, date: r.date, month: r.month };
+      const ref = await addFinanceReceipt(data);
+      await syncFinanceReceiptToPayment({ ...data, id: ref.id });
+    } catch (err) {
+      alert(`複製失敗：${err.message || err}`);
+    }
+  }
+
   // 系統管理員可以代任何層級確認；其他角色只能確認跟自己角色對應的那個
   // 層級——跟上面分月明細的 canConfirmLevel 同一套角色限制，比照日常
   // 支出申請模式(會計/財務/系統管理員各自獨立核准)。
@@ -1162,7 +1176,10 @@ export default function StudentBillingPage() {
                             );
                           })}
                           {canEditPage && (
-                            <td><button className="danger" onClick={() => handleRemoveFinanceReceipt(r)}>刪除</button></td>
+                            <td className="row-actions" style={{ flexWrap: 'nowrap' }}>
+                              <button onClick={() => handleDuplicateFinanceReceipt(r)}>複製</button>
+                              <button className="danger" onClick={() => handleRemoveFinanceReceipt(r)}>刪除</button>
+                            </td>
                           )}
                         </tr>
                       ))}
