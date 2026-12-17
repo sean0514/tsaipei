@@ -351,26 +351,35 @@ export default function StudentBillingPage() {
   // 輸入的收款金額自動帶入(同步寫進)「分月明細」當月的收款紀錄裡，不用
   // 工作人員自己手動在兩個地方分別填一次——每一筆收款紀錄各自用
   // financeReceiptId 標記自己對應 partialPayments 裡的哪一筆，金額/日期/
-  // 付款方式改變時更新同一筆，金額歸零(刪除這筆收款紀錄)時從陣列移除。
-  // 已經標記「全額付清」的月份視為已經結清，不再自動覆蓋，避免跟手動
-  // 標記全額付清的操作互相打架。
+  // 付款方式改變時更新同一筆，金額歸零(刪除這筆收款紀錄，或收款紀錄換
+  // 到別的學生/月份時舊月份那筆)時從陣列移除。
+  // 已經標記「全額付清」的月份視為已經結清，不讓這裡自動幫它「新增/
+  // 修改」金額，避免跟手動標記全額付清的操作互相打架——但如果是要把
+  // 這筆收款紀錄原本掛在這個月的明細「移除」掉(金額改成0，通常是換到
+  // 別的月份/學生時用來清掉舊月份的那一筆)，即使這個月已經標全額付清
+  // 也要讓它移除，不然換月份只會在新月份多一筆，舊月份那筆卡住永遠不
+  // 會被清掉，變成同一筆錢在新舊兩個月份都被算進去。
   async function syncFinanceReceiptToPayment(receipt) {
     if (!receipt.studentId || !receipt.month) return;
     try {
       const existing = payments.find((p) => p.studentId === receipt.studentId && p.month === receipt.month);
       const current = effectivePayment(existing);
-      if (current.status === '全額付清') return;
       const entries = parsePartialPayments(current.partialPayments);
       const idx = entries.findIndex((e) => e.financeReceiptId === receipt.id);
       const amount = Number(receipt.amount) || 0;
       if (amount > 0) {
+        if (current.status === '全額付清') return;
         const entry = { amount, date: receipt.date || '', payMethod: receipt.payMethod || '', financeReceiptId: receipt.id };
         if (idx >= 0) entries[idx] = { ...entries[idx], ...entry };
         else entries.push(entry);
       } else if (idx >= 0) {
         entries.splice(idx, 1);
+      } else {
+        return;
       }
-      const status = entries.length ? '先繳部分' : (current.status === '先繳部分' ? '未收款' : current.status);
+      const status = current.status === '全額付清'
+        ? current.status
+        : (entries.length ? '先繳部分' : (current.status === '先繳部分' ? '未收款' : current.status));
       const patch = { partialPayments: JSON.stringify(entries), status, updatedBy: operatorName, updatedAt: new Date().toISOString() };
       if (existing) await updatePayment(existing.id, patch);
       else if (amount > 0) await addPayment({ studentId: receipt.studentId, month: receipt.month, fullPaidDate: '', ...patch });
