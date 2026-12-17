@@ -306,12 +306,13 @@ const DORM_FEE_KEYS = ['monthlyDormFee', 'monthlyDormManageFee'];
 
 // 宿舍費(monthlyDormFee)改成代收代付性質(鈞羽收到客戶這筆錢後原封不動付給
 // 宿舍，不是公司服務收入，不計稅)，不再併入服務費/宿管費那些未稅項目算
-// 稅——只有客戶名稱包含「鼎泰豐」維持舊制，宿舍費仍照原本方式計稅；客戶
-// 名稱包含「寒舍」的話，宿舍費不走代收代付、也不留在「宿舍費(未稅)」，
-// 改併入「宿舍其他費用(廠商代付未稅)」這個科目(一樣要計稅，只是跟宿舍
-// 管理「填寫其他費用」廠商代付的雜支算在同一欄顯示/請款)。
+// 稅——只有客戶名稱包含「鼎泰豐」「金御賞」「香繼光」維持舊制，宿舍費仍
+// 照原本方式計稅；客戶名稱包含「寒舍」的話，宿舍費不走代收代付、也不留
+// 在「宿舍費(未稅)」，改併入「宿舍其他費用(廠商代付未稅)」這個科目(一樣
+// 要計稅，只是跟宿舍管理「填寫其他費用」廠商代付的雜支算在同一欄顯示/
+// 請款)。
 export function dormFeeCategoryForClient(client) {
-  if ((client || '').includes('鼎泰豐')) return 'taxed';
+  if ((client || '').includes('鼎泰豐') || (client || '').includes('金御賞') || (client || '').includes('香繼光')) return 'taxed';
   if ((client || '').includes('寒舍')) return 'otherFee';
   return 'passThrough';
 }
@@ -521,7 +522,7 @@ export function computeClientBillingForMonth(monthStr, ctx) {
     const dormUtilityPassThrough = vendorUtilityCharges[key] || 0;
     amounts.dormUtilityPassThrough = dormUtilityPassThrough;
     // 宿舍費(monthlyDormFee)依客戶分三種處理：預設代收代付(鈞羽原封不動
-    // 轉付給宿舍、不計稅)；鼎泰豐維持舊制(留在 amounts.monthlyDormFee 照
+    // 轉付給宿舍、不計稅)；鼎泰豐、金御賞、香繼光維持舊制(留在 amounts.monthlyDormFee 照
     // 原本方式計稅)；寒舍改併入「宿舍其他費用(廠商代付未稅)」(一樣計稅，
     // 只是不要單獨列「宿舍費(未稅)」這一項)。
     const dormFeeCategory = dormFeeCategoryForClient(g.client);
@@ -535,7 +536,7 @@ export function computeClientBillingForMonth(monthStr, ctx) {
     }
     amounts.dormOtherFeeCharge = dormOtherFeeCharge;
     amounts.collectedDormFee = collectedDormFee;
-    // 文件費/機票費/體檢費/服務費/宿舍費(鼎泰豐)/宿管費/宿舍其他費用(廠商
+    // 文件費/機票費/體檢費/服務費/宿舍費(鼎泰豐、金御賞、香繼光)/宿管費/宿舍其他費用(廠商
     // 代付，含寒舍的宿舍費)都是未稅金額，稅金算這些加上「代墊費用(鈞羽
     // 未稅)」的 5%；「代墊費用(供應商)」「代收代付」「代收宿舍費」不計稅。
     // 合計＝以上未稅項目加總 + 稅金 + 代墊費用(供應商) + 代收代付 + 代收
