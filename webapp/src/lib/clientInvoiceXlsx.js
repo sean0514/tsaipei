@@ -67,7 +67,7 @@ function buildSummarySheet(workbook, client, invoice) {
   const headerRow = 12;
   headerRowCells(sheet.getRow(headerRow), ['項目', '金額']);
 
-  // 宿舍費改成代收代付性質(鼎泰豐除外)，不再是未稅服務項目——這個客戶
+  // 宿舍費改成代收代付性質(鼎泰豐、金御賞、香繼光除外)，不再是未稅服務項目——這個客戶
   // 如果宿舍費是代收代付(categoryTotals.dormFee 為 0)，「宿舍費(未稅)」
   // 這一列就整列不列出，不是列出來顯示 0，跟鈞羽未稅服務項目區分開來。
   const categoryRows = [
@@ -176,8 +176,8 @@ function buildDetailSheet(workbook, invoice) {
     if (isGrandTotal) valueCell.fill = TOTAL_FILL;
   });
 
-  // 宿舍費改成代收代付性質(鼎泰豐除外)之後，「宿舍費」欄跟「代收宿舍費」
-  // 欄都改成有資料才出現，不是固定欄位——鼎泰豐這種還在用舊制的客戶看到
+  // 宿舍費改成代收代付性質(鼎泰豐、金御賞、香繼光除外)之後，「宿舍費」欄跟「代收宿舍費」
+  // 欄都改成有資料才出現，不是固定欄位——鼎泰豐、金御賞、香繼光這種還在用舊制的客戶看到
   // 「宿舍費」欄(沒有代收宿舍費)，其他客戶看到「代收宿舍費」欄(宿舍費
   // 欄不出現，因為已經代收代付化、不會有值)。
   const hasDormFee = studentRows.some((row) => row.dormFee);

@@ -138,7 +138,7 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
     const rawDormFee = feeSetup?.monthlyDormFee ? Math.round((Number(feeSetup.monthlyDormFee) / range.daysInMonth) * dormDays) : 0;
     // 宿舍費依客戶分三種處理，跟 computeClientBillingForMonth 一致：預設
     // 代收代付性質(鈞羽原封不動轉付給宿舍、不計稅、不算進這個學生的「請款
-    // 金額」小計，另外獨立一欄「代收宿舍費」)；鼎泰豐維持舊制(宿舍費仍
+    // 金額」小計，另外獨立一欄「代收宿舍費」)；鼎泰豐、金御賞、香繼光維持舊制(宿舍費仍
     // 計稅、算進請款金額)；寒舍改併入「宿舍其他費用(廠商代付)」整間宿舍
     // 一筆的加總，不留在這個學生自己的列裡。
     const dormFeeCategory = dormFeeCategoryForClient(client);
@@ -214,7 +214,7 @@ export function computeClientInvoice(projectCode, client, monthStr, ctx) {
     collectedDormFee: studentRows.reduce((sum, r) => sum + (r.collectedDormFee || 0), 0),
   };
 
-  // 文件費/服務費/宿管費/宿舍費(鼎泰豐)/宿舍其他費用(廠商代付，含寒舍的
+  // 文件費/服務費/宿管費/宿舍費(鼎泰豐、金御賞、香繼光)/宿舍其他費用(廠商代付，含寒舍的
   // 宿舍費)、開鈞羽發票的代墊費用都是未稅金額，稅金算這些的 5%；代墊費用
   // (供應商發票/無須發票)、代收代付(水電瓦斯)、代收宿舍費不計稅。學生列的
   // total 不含代收宿舍費(宿舍費已經代收代付化的學生 dormFee=0)，所以小計
