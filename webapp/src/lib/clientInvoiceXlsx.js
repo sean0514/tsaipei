@@ -176,9 +176,9 @@ function buildDetailSheet(workbook, invoice) {
     if (isGrandTotal) valueCell.fill = TOTAL_FILL;
   });
 
-  // 宿舍費改成代收代付性質(鼎泰豐除外)之後，「宿舍費用」欄跟「代收宿舍費」
+  // 宿舍費改成代收代付性質(鼎泰豐除外)之後，「宿舍費」欄跟「代收宿舍費」
   // 欄都改成有資料才出現，不是固定欄位——鼎泰豐這種還在用舊制的客戶看到
-  // 「宿舍費用」欄(沒有代收宿舍費)，其他客戶看到「代收宿舍費」欄(宿舍費用
+  // 「宿舍費」欄(沒有代收宿舍費)，其他客戶看到「代收宿舍費」欄(宿舍費
   // 欄不出現，因為已經代收代付化、不會有值)。
   const hasDormFee = studentRows.some((row) => row.dormFee);
   const hasCollectedDormFee = studentRows.some((row) => row.collectedDormFee);
@@ -192,7 +192,7 @@ function buildDetailSheet(workbook, invoice) {
     { key: 'days', label: '任職天數' },
     { key: 'serviceFee', label: '服務費用', numeric: true },
     { key: 'dormManageFee', label: '宿管費用', numeric: true },
-    ...(hasDormFee ? [{ key: 'dormFee', label: '宿舍費用', numeric: true }] : []),
+    ...(hasDormFee ? [{ key: 'dormFee', label: '宿舍費', numeric: true }] : []),
     { key: 'processingFee', label: '文件費', numeric: true },
     { key: 'airfareFee', label: '機票費', numeric: true },
     { key: 'medicalCheckFee', label: '體檢費', numeric: true },

@@ -41,7 +41,7 @@ export const DETAIL_MAP_FIELDS = [
   { key: 'days', label: '任職天數' },
   { key: 'serviceFee', label: '服務費用' },
   { key: 'dormManageFee', label: '宿管費用' },
-  { key: 'dormFee', label: '宿舍費用' },
+  { key: 'dormFee', label: '宿舍費' },
   { key: 'processingFee', label: '文件費' },
   { key: 'airfareFee', label: '機票費' },
   { key: 'medicalCheckFee', label: '體檢費' },
