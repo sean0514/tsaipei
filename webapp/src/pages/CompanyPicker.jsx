@@ -35,9 +35,9 @@ export default function CompanyPicker() {
         <p className="muted">選擇要進入的公司</p>
       </div>
       {loading ? <p className="muted">載入中…</p> : (
-        <div className="picker-grid">
+        <div className="picker-grid picker-grid-compact">
           {visibleCompanies.map(([key, company]) => (
-            <Link key={key} to={`/company/${key}`} className="picker-card picker-card-link">
+            <Link key={key} to={`/company/${key}`} className="picker-card picker-card-link picker-card-compact">
               <div className="picker-card-icon">{company.icon}</div>
               <h2>{company.label}</h2>
               <span className="picker-card-enter">

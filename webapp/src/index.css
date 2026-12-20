@@ -397,6 +397,14 @@ th.sticky-col { z-index: 2; }
 }
 .picker-card-manage-users:hover { color: #C85D82; text-decoration: underline; }
 
+/* 「選擇公司」這一層卡片本身文字很少(只有公司名稱)，不像「選擇系統」
+   那層每張卡片還有一段功能說明文字，所以可以縮小、一列排 4 張，不用
+   跟著系統那層共用的寬度/字級，也不會影響到系統那層卡片被擠壓變形。 */
+.picker-grid-compact { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; max-width: 960px; }
+.picker-card-compact { padding: 20px 18px; gap: 6px; }
+.picker-card-compact .picker-card-icon { font-size: 24px; }
+.picker-card-compact h2 { font-size: 16px; }
+
 .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-muted); min-width: 0; }
 .form-grid input, .form-grid select, .form-grid textarea { width: 100%; }
