@@ -420,19 +420,26 @@ export const SYSTEMS = {
       users: { 系統管理員: 'edit', 主管: 'view', 行政人員: 'none', 會計人員: 'none' },
     },
   },
-  // 祥舜移工：業務客戶進度追蹤系統的起始骨架，目前只有儀表板 + 使用人員，
-  // 其餘功能（客戶資料、會議記錄…）之後依照舊版 Apps Script 程式包
-  // （業務客戶進度追蹤系統）陸續搬過來。角色對應舊系統的 admin/manager/
-  // sales 三種帳號。
+  // 祥舜移工：業務客戶進度追蹤系統，依照舊版 Apps Script 程式包（業務客戶
+  // 進度追蹤系統）的客戶資料/階段追蹤/服務事件/內部會議紀錄搬過來。角色
+  // 對應舊系統的 admin/manager/sales 三種帳號。
   clientTracking: {
     label: '業務客戶進度追蹤系統',
     roles: ['系統管理員', '主管', '業務人員'],
     modules: {
       dashboard: '儀表板',
+      clients: '客戶清單',
+      serviceTracking: '服務追蹤',
+      serviceRecords: '服務紀錄',
+      meetings: '會議紀錄',
       users: '使用人員',
     },
     defaultPermissions: {
       dashboard: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view' },
+      clients: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
+      serviceTracking: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
+      serviceRecords: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
+      meetings: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
       users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none' },
     },
   },

@@ -73,6 +73,10 @@ export const NAV_ICONS = {
   },
   clientTracking: {
     dashboard: '◆',
+    clients: '◇',
+    serviceTracking: '▥',
+    serviceRecords: '📝',
+    meetings: '✎',
     users: '▣',
   },
   yujian: {

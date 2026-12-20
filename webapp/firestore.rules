@@ -1197,6 +1197,10 @@ service cloud.firestore {
     function ctDefaultLevel(module, role) {
       return {
         'dashboard': {'系統管理員':'edit','主管':'edit','業務人員':'view'},
+        'clients': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
+        'serviceTracking': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
+        'serviceRecords': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
+        'meetings': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
         'users': {'系統管理員':'edit','主管':'view','業務人員':'none'},
       }[module][role];
     }
@@ -1216,6 +1220,14 @@ service cloud.firestore {
     match /clientTracking_rolePermissions/{docId} {
       allow read: if ctIsMember();
       allow write: if ctIsMember() && ctRole() == '系統管理員';
+    }
+    match /clientTracking_clients/{docId} {
+      allow read: if ctIsMember();
+      allow write: if ctCanEdit('clients') || ctCanEdit('serviceTracking') || ctCanEdit('serviceRecords');
+    }
+    match /clientTracking_meetings/{docId} {
+      allow read: if ctIsMember();
+      allow write: if ctCanEdit('meetings');
     }
 
     // ---------------- 外勞仲介管理系統 (yujian) ----------------
