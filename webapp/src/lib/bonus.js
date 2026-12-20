@@ -24,6 +24,12 @@ export const BONUS_ROLE_LABELS = [
 export const PROJECT_CLIENT_BONUS_ROLE_KEYS = BONUS_ROLE_KEYS.filter((k) => k !== 'dormManager1' && k !== 'dormManager2' && k !== 'overseasRep');
 export const PROJECT_CLIENT_BONUS_ROLE_LABELS = PROJECT_CLIENT_BONUS_ROLE_KEYS.map((k) => BONUS_ROLE_LABELS[BONUS_ROLE_KEYS.indexOf(k)]);
 
+// 宿舍損益依「宿舍管理」設定的「所屬單位」分類顯示/計算分紅時可選的
+// 單位清單，DormManagementPage.jsx(宿舍管理的欄位下拉選單)、
+// DormProfitLossPage.jsx(宿舍損益依單位分組)共用同一份，不會兩邊各自
+// 維護一份名單卻漏改到不一致。
+export const DORM_BRANCH_OPTIONS = ['台北總部', '台中分公司', '台南分公司', '宜蘭分公司'];
+
 // 宿舍水電瓦斯費跟學生收取時的加收金額，StudentBillingPage.jsx(學生請款
 // 計算的實際試算)、這裡的宿舍損益(computeDormProfitLossForYear 認列的
 // 水電瓦斯費收入)共用同一份常數，不會兩邊各自維護一份卻改到不一致。
@@ -608,7 +614,7 @@ function sumDormPnlEntries(entries) {
 // 的處理原則一樣(見下面 housingIncome 迴圈的註解)。如果在這裡把整間宿舍
 // 濾掉，宿舍一結案，過去已經發生、甚至已經對外請款/發獎金過的月份就會
 // 從宿舍損益、公司損益裡憑空消失。
-export function computeDormProfitLossForYear(year, ctx) {
+function computeDormResultsForYear(year, ctx) {
   const { dormitories, housingRecords, dormitoryUtilities, dailyExpenseApplications, clientFeeSetupRecords } = ctx;
   const dormResults = (dormitories || []).map((d) => {
     const monthly = [];
@@ -716,9 +722,15 @@ export function computeDormProfitLossForYear(year, ctx) {
       });
     }
     const yearTotal = sumDormPnlEntries(monthly);
-    return { dormId: d.id, dormName: d.name, manager1: d.manager1 || '未指定宿管1', monthly, yearTotal };
+    return { dormId: d.id, dormName: d.name, manager1: d.manager1 || '未指定宿管1', branch: d.branch || '未指定單位', monthly, yearTotal };
   });
 
+  return dormResults;
+}
+
+// 依宿舍在「宿舍管理」設定的宿管1分類呈現。
+export function computeDormProfitLossForYear(year, ctx) {
+  const dormResults = computeDormResultsForYear(year, ctx);
   const byManager = {};
   dormResults.forEach((d) => { (byManager[d.manager1] ||= []).push(d); });
   return Object.keys(byManager).sort((a, b) => a.localeCompare(b)).map((manager1) => {
@@ -726,6 +738,22 @@ export function computeDormProfitLossForYear(year, ctx) {
     const managerMonthly = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...sumDormPnlEntries(dorms.map((d) => d.monthly[i])) }));
     const managerYearTotal = sumDormPnlEntries(managerMonthly);
     return { manager1, dorms, managerMonthly, managerYearTotal };
+  });
+}
+
+// 依宿舍在「宿舍管理」設定的「所屬單位」(台北總部/台中分公司/台南分公司/
+// 宜蘭分公司)分類呈現——跟依宿管1分組是互相獨立的兩種分類方式，共用同一批
+// 逐月損益明細(computeDormResultsForYear)，不會算出兩種不同的數字，只是
+// 分組依據不同。
+export function computeDormProfitLossByBranchForYear(year, ctx) {
+  const dormResults = computeDormResultsForYear(year, ctx);
+  const byBranch = {};
+  dormResults.forEach((d) => { (byBranch[d.branch] ||= []).push(d); });
+  return Object.keys(byBranch).sort((a, b) => a.localeCompare(b)).map((branch) => {
+    const dorms = byBranch[branch].sort((a, b) => a.dormName.localeCompare(b.dormName));
+    const branchMonthly = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, ...sumDormPnlEntries(dorms.map((d) => d.monthly[i])) }));
+    const branchYearTotal = sumDormPnlEntries(branchMonthly);
+    return { branch, dorms, branchMonthly, branchYearTotal };
   });
 }
 
