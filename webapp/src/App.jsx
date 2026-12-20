@@ -76,6 +76,10 @@ import DormMgmtDashboardPage from './systems/dormMgmt/DashboardPage';
 import DormMgmtLeasesPage from './systems/dormMgmt/LeasesPage';
 import DormMgmtRemittancePage from './systems/dormMgmt/RemittancePage';
 import ClientTrackingDashboardPage from './systems/clientTracking/DashboardPage';
+import ClientTrackingClientsPage from './systems/clientTracking/ClientsPage';
+import ClientTrackingServiceTrackingPage from './systems/clientTracking/ServiceTrackingPage';
+import ClientTrackingServiceRecordsPage from './systems/clientTracking/ServiceRecordsPage';
+import ClientTrackingMeetingsPage from './systems/clientTracking/MeetingsPage';
 import YujianDashboardPage from './systems/yujian/DashboardPage';
 import YujianWorkersPage from './systems/yujian/WorkersPage';
 import YujianEmployersPage from './systems/yujian/EmployersPage';
@@ -279,6 +283,10 @@ const PAGES = {
   },
   clientTracking: {
     dashboard: ClientTrackingDashboardPage,
+    clients: ClientTrackingClientsPage,
+    serviceTracking: ClientTrackingServiceTrackingPage,
+    serviceRecords: ClientTrackingServiceRecordsPage,
+    meetings: ClientTrackingMeetingsPage,
     users: UsersPage,
   },
   yujian: {
