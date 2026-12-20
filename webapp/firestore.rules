@@ -1201,6 +1201,7 @@ service cloud.firestore {
         'serviceTracking': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
         'serviceRecords': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
         'meetings': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
+        'dailyExpenseApplication': {'系統管理員':'edit','主管':'edit','業務人員':'edit'},
         'users': {'系統管理員':'edit','主管':'view','業務人員':'none'},
       }[module][role];
     }
@@ -1228,6 +1229,10 @@ service cloud.firestore {
     match /clientTracking_meetings/{docId} {
       allow read: if ctIsMember();
       allow write: if ctCanEdit('meetings');
+    }
+    match /clientTracking_dailyExpenseApplications/{docId} {
+      allow read: if ctIsMember();
+      allow write: if ctCanEdit('dailyExpenseApplication');
     }
 
     // ---------------- 外勞仲介管理系統 (yujian) ----------------

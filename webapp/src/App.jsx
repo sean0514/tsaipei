@@ -80,6 +80,7 @@ import ClientTrackingClientsPage from './systems/clientTracking/ClientsPage';
 import ClientTrackingServiceTrackingPage from './systems/clientTracking/ServiceTrackingPage';
 import ClientTrackingServiceRecordsPage from './systems/clientTracking/ServiceRecordsPage';
 import ClientTrackingMeetingsPage from './systems/clientTracking/MeetingsPage';
+import ClientTrackingDailyExpenseApplicationPage from './systems/clientTracking/DailyExpenseApplicationPage';
 import YujianDashboardPage from './systems/yujian/DashboardPage';
 import YujianWorkersPage from './systems/yujian/WorkersPage';
 import YujianEmployersPage from './systems/yujian/EmployersPage';
@@ -287,6 +288,7 @@ const PAGES = {
     serviceTracking: ClientTrackingServiceTrackingPage,
     serviceRecords: ClientTrackingServiceRecordsPage,
     meetings: ClientTrackingMeetingsPage,
+    dailyExpenseApplication: ClientTrackingDailyExpenseApplicationPage,
     users: UsersPage,
   },
   yujian: {

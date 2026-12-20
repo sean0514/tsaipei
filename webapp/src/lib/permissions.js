@@ -432,6 +432,7 @@ export const SYSTEMS = {
       serviceTracking: '服務追蹤',
       serviceRecords: '服務紀錄',
       meetings: '會議紀錄',
+      dailyExpenseApplication: '日常支出申請',
       users: '使用人員',
     },
     defaultPermissions: {
@@ -440,6 +441,7 @@ export const SYSTEMS = {
       serviceTracking: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
       serviceRecords: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
       meetings: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
+      dailyExpenseApplication: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'edit' },
       users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none' },
     },
   },
