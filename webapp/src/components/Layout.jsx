@@ -49,6 +49,7 @@ export const IMPLEMENTED_MODULES = {
     'dailyExpenseApplication', 'cashPaymentList', 'salaryChange', 'clientBilling', 'employeeMasterSheet', 'clients', 'blacklist', 'clientFeeSetup', 'internalFeeSetup', 'bonus', 'referralBonusRate', 'referralBonus', 'users',
   ],
   dormMgmt: ['dashboard', 'leases', 'remittance', 'users'],
+  clientTracking: ['dashboard', 'users'],
   yujian: [
     'dashboard', 'workers', 'employers', 'matches', 'secondInterview', 'admitted', 'placementList',
     'applicationProgress', 'expectedArrival', 'arrivedList', 'arrivedSummary', 'closedCases', 'meetings', 'dailyExpenseApplication', 'postageFee', 'placementFeeBilling', 'monthlyBilling', 'monthlyFeeReport', 'users',

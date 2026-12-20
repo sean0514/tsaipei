@@ -13,6 +13,7 @@ const SYSTEM_META = {
   vietnam: { icon: '🇻🇳', desc: '複製境外實習生管理系統架構，介面可切換中文/越南文，功能陸續建置中' },
   indonesia: { icon: '🇮🇩', desc: '複製境外實習生管理系統架構，介面可切換中文/印尼文，功能陸續建置中' },
   laborAgency: { icon: '🧳', desc: '移工流程管理、雇主需求單、護照效期提醒，越南外勞仲介引進專用' },
+  clientTracking: { icon: '🏢', desc: '目前僅有基本骨架，業務功能陸續建置中' },
 };
 
 // 公司主頁：列出該公司底下有哪些系統可以選。只有系統管理員在「使用人員」頁面
@@ -32,6 +33,7 @@ export default function CompanyHomePage() {
   const vietnamProfile = useSystemProfile('vietnam');
   const indonesiaProfile = useSystemProfile('indonesia');
   const laborAgencyProfile = useSystemProfile('laborAgency');
+  const clientTrackingProfile = useSystemProfile('clientTracking');
   const tsaipeiOverrides = useRolePermissions('tsaipei');
   const foodfactoryOverrides = useRolePermissions('foodfactory');
   const dispatchOverrides = useRolePermissions('dispatch');
@@ -40,8 +42,9 @@ export default function CompanyHomePage() {
   const vietnamOverrides = useRolePermissions('vietnam');
   const indonesiaOverrides = useRolePermissions('indonesia');
   const laborAgencyOverrides = useRolePermissions('laborAgency');
-  const profiles = { tsaipei: tsaipeiProfile, foodfactory: foodfactoryProfile, dispatch: dispatchProfile, dormMgmt: dormMgmtProfile, yujian: yujianProfile, vietnam: vietnamProfile, indonesia: indonesiaProfile, laborAgency: laborAgencyProfile };
-  const overrides = { tsaipei: tsaipeiOverrides, foodfactory: foodfactoryOverrides, dispatch: dispatchOverrides, dormMgmt: dormMgmtOverrides, yujian: yujianOverrides, vietnam: vietnamOverrides, indonesia: indonesiaOverrides, laborAgency: laborAgencyOverrides };
+  const clientTrackingOverrides = useRolePermissions('clientTracking');
+  const profiles = { tsaipei: tsaipeiProfile, foodfactory: foodfactoryProfile, dispatch: dispatchProfile, dormMgmt: dormMgmtProfile, yujian: yujianProfile, vietnam: vietnamProfile, indonesia: indonesiaProfile, laborAgency: laborAgencyProfile, clientTracking: clientTrackingProfile };
+  const overrides = { tsaipei: tsaipeiOverrides, foodfactory: foodfactoryOverrides, dispatch: dispatchOverrides, dormMgmt: dormMgmtOverrides, yujian: yujianOverrides, vietnam: vietnamOverrides, indonesia: indonesiaOverrides, laborAgency: laborAgencyOverrides, clientTracking: clientTrackingOverrides };
 
   if (!company) return <div className="content">找不到這間公司。<Link to="/">回選擇公司</Link></div>;
 

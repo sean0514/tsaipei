@@ -8,6 +8,7 @@ export const COMPANIES = {
   yujian: { label: '聿見國際有限公司', icon: '🤝', systems: ['yujian'] },
   yuankai: { label: '元凱貿易及人力資源有限公司', icon: '🇻🇳', systems: ['vietnam', 'laborAgency'] },
   indonesia: { label: '印尼實習生管理系統', icon: '🇮🇩', systems: ['indonesia'] },
+  xiangshun: { label: '祥舜移工', icon: '🏢', systems: ['clientTracking'] },
 };
 
 export function companyKeyForSystem(systemKey) {

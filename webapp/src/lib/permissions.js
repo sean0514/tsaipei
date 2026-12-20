@@ -420,6 +420,22 @@ export const SYSTEMS = {
       users: { 系統管理員: 'edit', 主管: 'view', 行政人員: 'none', 會計人員: 'none' },
     },
   },
+  // 祥舜移工：業務客戶進度追蹤系統的起始骨架，目前只有儀表板 + 使用人員，
+  // 其餘功能（客戶資料、會議記錄…）之後依照舊版 Apps Script 程式包
+  // （業務客戶進度追蹤系統）陸續搬過來。角色對應舊系統的 admin/manager/
+  // sales 三種帳號。
+  clientTracking: {
+    label: '業務客戶進度追蹤系統',
+    roles: ['系統管理員', '主管', '業務人員'],
+    modules: {
+      dashboard: '儀表板',
+      users: '使用人員',
+    },
+    defaultPermissions: {
+      dashboard: { 系統管理員: 'edit', 主管: 'edit', 業務人員: 'view' },
+      users: { 系統管理員: 'edit', 主管: 'view', 業務人員: 'none' },
+    },
+  },
   foodfactory: {
     label: '食品工廠管理系統',
     roles: ['系統管理員', '廠長主管', '倉管人員', '產線人員', '品管人員', '業務出貨人員', '會計人員'],
