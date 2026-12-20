@@ -18,6 +18,7 @@ export default function CompanyPicker() {
     vietnam: useSystemProfile('vietnam'),
     indonesia: useSystemProfile('indonesia'),
     laborAgency: useSystemProfile('laborAgency'),
+    clientTracking: useSystemProfile('clientTracking'),
   };
   const loading = Object.values(profiles).some((p) => p === undefined);
   const visibleCompanies = Object.entries(COMPANIES).filter(([, company]) =>

@@ -75,6 +75,7 @@ import DispatchReferralBonusPage from './systems/dispatch/ReferralBonusPage';
 import DormMgmtDashboardPage from './systems/dormMgmt/DashboardPage';
 import DormMgmtLeasesPage from './systems/dormMgmt/LeasesPage';
 import DormMgmtRemittancePage from './systems/dormMgmt/RemittancePage';
+import ClientTrackingDashboardPage from './systems/clientTracking/DashboardPage';
 import YujianDashboardPage from './systems/yujian/DashboardPage';
 import YujianWorkersPage from './systems/yujian/WorkersPage';
 import YujianEmployersPage from './systems/yujian/EmployersPage';
@@ -274,6 +275,10 @@ const PAGES = {
     dashboard: DormMgmtDashboardPage,
     leases: DormMgmtLeasesPage,
     remittance: DormMgmtRemittancePage,
+    users: UsersPage,
+  },
+  clientTracking: {
+    dashboard: ClientTrackingDashboardPage,
     users: UsersPage,
   },
   yujian: {

@@ -1187,6 +1187,37 @@ service cloud.firestore {
       allow write: if dmCanEdit('leases');
     }
 
+    // ---------------- 祥舜移工・業務客戶進度追蹤系統 (clientTracking) ----------------
+    function ctRole() {
+      return get(/databases/$(database)/documents/clientTracking_users/$(request.auth.uid)).data.role;
+    }
+    function ctIsMember() {
+      return signedIn() && exists(/databases/$(database)/documents/clientTracking_users/$(request.auth.uid));
+    }
+    function ctDefaultLevel(module, role) {
+      return {
+        'dashboard': {'系統管理員':'edit','主管':'edit','業務人員':'view'},
+        'users': {'系統管理員':'edit','主管':'view','業務人員':'none'},
+      }[module][role];
+    }
+    function ctCanEdit(module) {
+      return ctIsMember() && (
+        ctRole() == '系統管理員' ||
+        (exists(/databases/$(database)/documents/clientTracking_rolePermissions/$(module + '__' + ctRole()))
+          ? get(/databases/$(database)/documents/clientTracking_rolePermissions/$(module + '__' + ctRole())).data.level == 'edit'
+          : ctDefaultLevel(module, ctRole()) == 'edit')
+      );
+    }
+
+    match /clientTracking_users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || ctIsMember());
+      allow write: if ctIsMember() && ctRole() == '系統管理員';
+    }
+    match /clientTracking_rolePermissions/{docId} {
+      allow read: if ctIsMember();
+      allow write: if ctIsMember() && ctRole() == '系統管理員';
+    }
+
     // ---------------- 外勞仲介管理系統 (yujian) ----------------
     function yjRole() {
       return get(/databases/$(database)/documents/yujian_users/$(request.auth.uid)).data.role;

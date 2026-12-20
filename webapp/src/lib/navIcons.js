@@ -71,6 +71,10 @@ export const NAV_ICONS = {
     remittance: '⌗',
     users: '▣',
   },
+  clientTracking: {
+    dashboard: '◆',
+    users: '▣',
+  },
   yujian: {
     dashboard: '◆',
     workers: '◇',
