@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import {
-  computeDormProfitLossForYear, sumDormProfitLossGroups, currentYear, DORM_EQUIPMENT_ITEM, DORM_PNL_BILLABLE_STATUSES,
+  computeDormProfitLossForYear, computeDormProfitLossByBranchForYear, sumDormProfitLossGroups, currentYear, DORM_EQUIPMENT_ITEM, DORM_PNL_BILLABLE_STATUSES,
   monthRange, dateOverlapDays, studentProjectClientPair,
   ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD, utilityResidentsOf,
 } from '../../lib/bonus';
@@ -229,6 +229,7 @@ export default function DormProfitLossPage() {
   };
   const years = availableYears(ctx);
   const managerGroups = computeDormProfitLossForYear(year, ctx);
+  const branchGroups = computeDormProfitLossByBranchForYear(year, ctx);
   const { grandMonthly, grandTotal } = sumDormProfitLossGroups(managerGroups);
   const loading = loadingDorms || loadingHousing || loadingUtilities || loadingApps;
 
@@ -273,7 +274,7 @@ export default function DormProfitLossPage() {
       <div className="page-header">
         <div>
           <h2>宿舍損益</h2>
-          <div className="page-desc">收入＝住宿費收入(學生自付用住宿紀錄租金；廠商代付改用客戶費用建檔的宿舍費費率，即實際收到的錢)＋宿管費收入(廠商代付住戶依客戶費用建檔的宿管費費率)＋日常支出申請(宿舍設備收入)＋宿舍管理「填寫其他費用」自訂項目標類型=收入的金額＋水電瓦斯費收入(跟學生請款計算同一套公式，不論付款方式由當月所有住戶依實際住宿天數比例分攤，不是單純依人頭平分，電費另外每人每月固定加收200元、南投竹山再加500元，這筆固定加收也依天數比例收取，宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)＋電動車月租金收入(住宿紀錄勾選「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數比例計算，跟學生請款計算同一套算法)；成本＝租金(依租約當月生效天數比例計算)/房仲費/押金損失/瓦斯空桶押金損失(支付押金當下不計成本，退還時才計「押金-退還金額」的損失，算在退還日期那個月)/水費/電費/瓦斯費/其他費用(自訂項目標類型=支出的金額)＋日常支出申請(宿舍設備支出)；利潤＝收入－成本；分紅＝利潤×20%；依宿舍管理設定的宿管1分類；每間宿舍可以到「宿舍管理」的「項目選項」自行維護常用的收入/支出項目名稱</div>
+          <div className="page-desc">收入＝住宿費收入(學生自付用住宿紀錄租金；廠商代付改用客戶費用建檔的宿舍費費率，即實際收到的錢)＋宿管費收入(廠商代付住戶依客戶費用建檔的宿管費費率)＋日常支出申請(宿舍設備收入)＋宿舍管理「填寫其他費用」自訂項目標類型=收入的金額＋水電瓦斯費收入(跟學生請款計算同一套公式，不論付款方式由當月所有住戶依實際住宿天數比例分攤，不是單純依人頭平分，電費另外每人每月固定加收200元、南投竹山再加500元，這筆固定加收也依天數比例收取，宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)＋電動車月租金收入(住宿紀錄勾選「是否借用電動車」的住戶，依開始租借日~結束租借日跟當月重疊的天數比例計算，跟學生請款計算同一套算法)；成本＝租金(依租約當月生效天數比例計算)/房仲費/押金損失/瓦斯空桶押金損失(支付押金當下不計成本，退還時才計「押金-退還金額」的損失，算在退還日期那個月)/水費/電費/瓦斯費/其他費用(自訂項目標類型=支出的金額)＋日常支出申請(宿舍設備支出)；利潤＝收入－成本；分紅＝利潤×20%；依宿舍管理設定的宿管1分類；另外也依宿舍管理設定的「所屬單位」(台北總部/台中分公司/台南分公司/宜蘭分公司)列出各單位各自的利潤/分紅，是跟宿管1互相獨立的另一種分類方式，數字來源相同；每間宿舍可以到「宿舍管理」的「項目選項」自行維護常用的收入/支出項目名稱</div>
         </div>
         <div className="row-actions">
           <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
@@ -293,6 +294,23 @@ export default function DormProfitLossPage() {
                 </span>
               </h3>
               <PnlTable monthly={grandMonthly} yearTotal={grandTotal} />
+            </div>
+            <div className="card" style={{ overflowX: 'auto' }}>
+              <h3 style={{ marginTop: 0 }}>依單位分紅</h3>
+              <p className="muted" style={{ marginTop: 0 }}>依宿舍在「宿舍管理」設定的「所屬單位」分類，跟上面依宿管1分組是互相獨立的兩種分類方式，數字來源都是同一批逐月損益明細</p>
+              <div className="table-wrap sticky-header"><table>
+                <thead><tr><th>單位</th><th>宿舍數</th><th>{year}年利潤</th><th>{year}年分紅</th></tr></thead>
+                <tbody>
+                  {branchGroups.map((g) => (
+                    <tr key={g.branch}>
+                      <td>{g.branch}</td>
+                      <td>{g.dorms.length}</td>
+                      <td style={{ color: g.branchYearTotal.profit < 0 ? 'var(--danger)' : undefined }}>{fmt(g.branchYearTotal.profit)}</td>
+                      <td style={{ fontWeight: 600, color: g.branchYearTotal.bonus < 0 ? 'var(--danger)' : undefined }}>{fmt(g.branchYearTotal.bonus)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
             </div>
             {managerGroups.map((g) => (
               <div key={g.manager1}>

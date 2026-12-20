@@ -5,12 +5,14 @@ import { canEdit as computeCanEdit } from '../../lib/permissions';
 import ImportExportButtons from '../../components/ImportExportButtons';
 import { useCsvOverwrite } from '../../lib/useCsvOverwrite';
 import { uploadAttachment, deleteAttachmentFile, MAX_ATTACHMENT_SIZE } from '../../lib/fileAttachment';
+import { DORM_BRANCH_OPTIONS } from '../../lib/bonus';
 
 const ROOM_COUNT_OPTIONS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 
 const FIELDS = [
   { key: 'name', label: '宿舍名稱', required: true },
   { key: 'location', label: '地點' },
+  { key: 'branch', label: '所屬單位', options: ['', ...DORM_BRANCH_OPTIONS] },
   { key: 'gender', label: '宿舍性別', options: ['', '男', '女', '混住'] },
   { key: 'roomCount', label: '房間數', options: ['', ...ROOM_COUNT_OPTIONS] },
   { key: 'leaseStart', label: '起租日', type: 'date' },
@@ -272,7 +274,7 @@ export default function DormManagementPage() {
           <div className="table-wrap sticky-header"><table>
             <thead>
               <tr>
-                <th>宿舍名稱</th><th>地點</th><th>宿舍性別</th><th>房間數</th><th>起租日</th><th>退租日</th><th>可住人數</th><th>已住人數</th>
+                <th>宿舍名稱</th><th>地點</th><th>所屬單位</th><th>宿舍性別</th><th>房間數</th><th>起租日</th><th>退租日</th><th>可住人數</th><th>已住人數</th>
                 <th>{month} 水費</th><th>{month} 電費</th><th>{month} 瓦斯費</th><th>{month} 其他費用</th>
                 {canEditPage && <th></th>}
               </tr>
@@ -287,6 +289,7 @@ export default function DormManagementPage() {
                       {r.isVendorDorm && <span className="tag" style={{ marginLeft: 6 }}>廠商宿舍</span>}
                     </td>
                     <td>{r.location || '—'}</td>
+                    <td>{r.branch || '—'}</td>
                     <td>{r.gender || '—'}</td>
                     <td>{r.roomCount || '—'}</td>
                     <td>{r.leaseStart || '—'}</td>
@@ -309,7 +312,7 @@ export default function DormManagementPage() {
                   </tr>
                 );
               })}
-              {filtered.length === 0 && <tr><td colSpan={13} className="muted">沒有資料</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={14} className="muted">沒有資料</td></tr>}
             </tbody>
           </table></div>
         )}
