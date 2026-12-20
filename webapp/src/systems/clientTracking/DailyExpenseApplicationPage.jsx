@@ -17,13 +17,20 @@ function currentMonthStr() {
 const STATUSES = ['待審核', '已核准', '已匯款', '退回'];
 
 const FIELDS = [
+  { key: 'category', label: '類型', type: 'select', options: ['收入', '支出', '代墊'] },
   { key: 'applicant', label: '申請人' },
   { key: 'item', label: '項目' },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'purpose', label: '用途說明', required: true },
   { key: 'amount', label: '金額', type: 'number' },
+  { key: 'currency', label: '幣別', type: 'select', options: ['台幣', '美金', '越南盾'] },
+  { key: 'reimbursement', label: '是否請款', type: 'select', options: ['不需請款', '廠商'] },
+  { key: 'invoiceIssue', label: '是否開立發票', type: 'select', options: ['祥舜發票', '不須發票', '廠商發票'] },
+  { key: 'invoiceReceived', label: '是否收到發票', type: 'select', options: ['是', '否', '無發票'] },
   { key: 'notes', label: '備註' },
 ];
+
+const FIELD_DEFAULTS = { category: '支出', currency: '台幣', reimbursement: '不需請款', invoiceIssue: '不須發票', invoiceReceived: '無發票' };
 
 const CSV_FIELDS = [{ key: 'id', label: 'ID' }, ...FIELDS, { key: 'status', label: '審核狀態' }];
 
@@ -119,7 +126,7 @@ export default function DailyExpenseApplicationPage() {
 }
 
 function DailyExpenseFormModal({ initial, onCancel, onSave }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState({ ...FIELD_DEFAULTS, ...initial });
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -129,7 +136,13 @@ function DailyExpenseFormModal({ initial, onCancel, onSave }) {
             {FIELDS.map((f) => (
               <label key={f.key}>
                 {f.label}
-                <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} required={f.required} value={form[f.key] || ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+                {f.type === 'select' ? (
+                  <select required={f.required} value={form[f.key] || ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}>
+                    {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : (
+                  <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} required={f.required} value={form[f.key] || ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+                )}
               </label>
             ))}
             {initial.id && (
