@@ -77,6 +77,7 @@ export const NAV_ICONS = {
     serviceTracking: '▥',
     serviceRecords: '📝',
     meetings: '✎',
+    dailyExpenseApplication: '🧾',
     users: '▣',
   },
   yujian: {
