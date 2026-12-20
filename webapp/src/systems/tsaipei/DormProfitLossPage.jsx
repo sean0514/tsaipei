@@ -295,22 +295,22 @@ export default function DormProfitLossPage() {
               </h3>
               <PnlTable monthly={grandMonthly} yearTotal={grandTotal} />
             </div>
-            <div className="card" style={{ overflowX: 'auto' }}>
-              <h3 style={{ marginTop: 0 }}>依單位分紅</h3>
-              <p className="muted" style={{ marginTop: 0 }}>依宿舍在「宿舍管理」設定的「所屬單位」分類，跟上面依宿管1分組是互相獨立的兩種分類方式，數字來源都是同一批逐月損益明細</p>
-              <div className="table-wrap sticky-header"><table>
-                <thead><tr><th>單位</th><th>宿舍數</th><th>{year}年利潤</th><th>{year}年分紅</th></tr></thead>
-                <tbody>
-                  {branchGroups.map((g) => (
-                    <tr key={g.branch}>
-                      <td>{g.branch}</td>
-                      <td>{g.dorms.length}</td>
-                      <td style={{ color: g.branchYearTotal.profit < 0 ? 'var(--danger)' : undefined }}>{fmt(g.branchYearTotal.profit)}</td>
-                      <td style={{ fontWeight: 600, color: g.branchYearTotal.bonus < 0 ? 'var(--danger)' : undefined }}>{fmt(g.branchYearTotal.bonus)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
+            <div>
+              <h3 style={{ margin: '0 0 12px' }}>依單位分紅</h3>
+              <p className="muted" style={{ marginTop: 0 }}>依宿舍在「宿舍管理」設定的「所屬單位」分類，跟下面依宿管1分組是互相獨立的兩種分類方式，數字來源都是同一批逐月損益明細</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {branchGroups.map((g) => (
+                  <div className="card" key={g.branch} style={{ overflowX: 'auto' }}>
+                    <h4 style={{ marginTop: 0 }}>
+                      {g.branch}
+                      <span className="muted" style={{ fontWeight: 400, fontSize: 13, marginLeft: 10 }}>
+                        {g.dorms.length} 間宿舍／{year}年合計 利潤 {fmt(g.branchYearTotal.profit)}／分紅 {fmt(g.branchYearTotal.bonus)}
+                      </span>
+                    </h4>
+                    <PnlTable monthly={g.branchMonthly} yearTotal={g.branchYearTotal} />
+                  </div>
+                ))}
+              </div>
             </div>
             {managerGroups.map((g) => (
               <div key={g.manager1}>
