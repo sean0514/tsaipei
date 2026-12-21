@@ -29,14 +29,23 @@ const DEPARTURE_EXTRA_FIELDS = [
   { key: 'payer', label: '付款人', options: ['', '學生', '廠商', '鈞羽'] },
 ];
 
-// 入台清單的體檢費用/接機及住宿費用，請款對象選「實習單位」時自動連動建立/
-// 更新對應的日常支出申請（公司代墊、跟對應客戶請款），比照
-// VehiclePickupPage.jsx 的車資費用同一套做法；請款對象改選別的、或費用
-// 清空/變成0，連動紀錄要跟著刪除，不留孤兒紀錄。體檢費用跟接機及住宿費用
-// 是兩筆獨立的支出項目，各自連動各自的日常支出申請紀錄。
+// 入台清單的體檢費用/接機及住宿費用，依「請款對象」自動連動建立/更新對應的
+// 日常支出申請，比照 LangExamArrangementPage.jsx 的請款人/付款人同一套做法：
+// - 選「實習單位」：記一筆支出，指定對應客戶，公司代墊之後跟客戶請款收回來。
+// - 選「鈞羽」：代表這筆費用鈞羽自己吸收，不跟任何人請款，只記一筆支出
+//   (不指定客戶)，直接算進損益表的「其他支出」。
+// - 選「學生」：代表公司先代墊費用，之後再跟學生收回來，所以要記兩筆：
+//   一筆支出(公司代墊，不指定客戶，純粹增加公司成本)、一筆收入(不指定
+//   實習單位，直接算進學生請款計算，見 StudentBillingPage.jsx 的
+//   studentIncomeTotal)；兩筆互相抵銷、淨影響不變，但損益表的「其他支出」
+//   「其他收入」兩個欄位都會各自呈現這筆金額的進出。
+// 請款對象沒選、或費用清空/變成0，都不列入損益/請款，已經建立過的連動紀錄
+// 要跟著刪除，不留孤兒紀錄。體檢費用跟接機及住宿費用是兩筆獨立的費用項目，
+// 各自連動各自的日常支出申請紀錄；idKey 存「實習單位」支出或「學生」收入
+// 那一筆，advanceIdKey 只有「學生」模式才用到，存公司代墊的那一筆支出。
 const ARRIVAL_FEE_SYNC_ITEMS = [
-  { feeKey: 'healthCheckFee', idKey: 'healthCheckFeeApplicationId', item: '體檢費', dateKeys: ['healthCheckDate', 'firstEntryDate', 'secondEntryDate'] },
-  { feeKey: 'pickupAccommodationFee', idKey: 'pickupAccommodationFeeApplicationId', item: '接機及住宿費用', dateKeys: ['firstEntryDate', 'secondEntryDate'] },
+  { feeKey: 'healthCheckFee', idKey: 'healthCheckFeeApplicationId', advanceIdKey: 'healthCheckFeeAdvanceApplicationId', item: '體檢費', dateKeys: ['healthCheckDate', 'firstEntryDate', 'secondEntryDate'] },
+  { feeKey: 'pickupAccommodationFee', idKey: 'pickupAccommodationFeeApplicationId', advanceIdKey: 'pickupAccommodationFeeAdvanceApplicationId', item: '接機及住宿費用', dateKeys: ['firstEntryDate', 'secondEntryDate'] },
 ];
 
 // 補跑同步是靠「這筆簽證紀錄還沒有連結 id」來判斷要不要建立，但從呼叫
@@ -72,43 +81,59 @@ async function runArrivalFeeSync(visa, ctx) {
 function findUnlinkedArrivalExpense(dailyExpenseApplications, visaRecords, studentId, item, purpose) {
   const linkedIds = new Set();
   visaRecords.forEach((v) => {
-    ARRIVAL_FEE_SYNC_ITEMS.forEach(({ idKey }) => { if (v[idKey]) linkedIds.add(v[idKey]); });
+    ARRIVAL_FEE_SYNC_ITEMS.forEach(({ idKey, advanceIdKey }) => {
+      if (v[idKey]) linkedIds.add(v[idKey]);
+      if (v[advanceIdKey]) linkedIds.add(v[advanceIdKey]);
+    });
   });
   return dailyExpenseApplications.find((app) => (
     app.studentId === studentId && app.item === item && app.purpose === purpose && !linkedIds.has(app.id)
   ));
 }
 
+const ARRIVAL_FEE_PURPOSE_BY_MODE = {
+  vendor: (item) => `${item}（預計入台/離台頁面自動建立，跟客戶請款）`,
+  junyu: (item) => `${item}（預計入台/離台頁面自動建立，鈞羽自行吸收，不須跟任何人請款）`,
+  student: (item) => `${item}（預計入台/離台頁面自動建立，跟學生收回代墊款）`,
+  studentAdvance: (item) => `${item}（預計入台/離台頁面自動建立，公司代墊）`,
+};
+
 async function syncArrivalFeeExpenses(visa, ctx) {
   const { dailyExpenseApplications = [], visaRecords = [] } = ctx;
   const billTo = visa.billTo || '';
-  for (const { feeKey, idKey, item, dateKeys } of ARRIVAL_FEE_SYNC_ITEMS) {
+  for (const { feeKey, idKey, advanceIdKey, item, dateKeys } of ARRIVAL_FEE_SYNC_ITEMS) {
     const fee = Number(visa[feeKey]) || 0;
     let chargeId = visa[idKey];
-    const shouldBill = fee > 0 && billTo === '實習單位';
+    let advanceId = visa[advanceIdKey];
 
-    if (!shouldBill) {
-      if (chargeId) {
-        // 已核准/已匯款的紀錄會被 Firestore 規則鎖定，刪不掉；遇到鎖定就
-        // 略過，不要讓錯誤往外丟導致下面清空連結欄位的動作也沒執行到。
-        try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ }
-        await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: '' });
+    let mode = '';
+    if (fee > 0 && billTo === '實習單位') mode = 'vendor';
+    else if (fee > 0 && billTo === '鈞羽') mode = 'junyu';
+    else if (fee > 0 && billTo === '學生') mode = 'student';
+
+    if (!mode) {
+      // 已核准/已匯款的紀錄會被 Firestore 規則鎖定，刪不掉；遇到鎖定就
+      // 略過，不要讓錯誤往外丟導致下面清空連結欄位的動作也沒執行到。
+      if (chargeId) { try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ } }
+      if (advanceId) { try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId)); } catch { /* 已核准/已匯款，略過 */ } }
+      if (chargeId || advanceId) {
+        await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: '', [advanceIdKey]: '' });
       }
       continue;
     }
 
     const date = dateKeys.map((k) => visa[k]).find(Boolean) || new Date().toISOString().slice(0, 10);
-    const billToCompany = studentProjectClientPair(visa.studentId, ctx)?.client || '';
+    const billToCompany = mode === 'vendor' ? (studentProjectClientPair(visa.studentId, ctx)?.client || '') : '';
     const payload = {
       studentId: visa.studentId,
       item,
-      purpose: `${item}（預計入台/離台頁面自動建立，跟客戶請款）`,
+      purpose: ARRIVAL_FEE_PURPOSE_BY_MODE[mode](item),
       amount: fee,
       date,
       currency: '台幣',
-      type: '支出',
+      type: mode === 'student' ? '收入' : '支出',
       billToCompany,
-      invoiceType: '供應商發票',
+      invoiceType: mode === 'vendor' ? '供應商發票' : '',
     };
     if (!chargeId) {
       const existing = findUnlinkedArrivalExpense(dailyExpenseApplications, visaRecords, visa.studentId, item, payload.purpose);
@@ -123,6 +148,36 @@ async function syncArrivalFeeExpenses(visa, ctx) {
     } else {
       const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
       await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [idKey]: ref.id });
+    }
+
+    if (mode === 'student') {
+      const advancePayload = {
+        studentId: visa.studentId,
+        item,
+        purpose: ARRIVAL_FEE_PURPOSE_BY_MODE.studentAdvance(item),
+        amount: fee,
+        date,
+        currency: '台幣',
+        type: '支出',
+        billToCompany: '',
+        invoiceType: '',
+      };
+      if (!advanceId) {
+        const existingAdvance = findUnlinkedArrivalExpense(dailyExpenseApplications, visaRecords, visa.studentId, item, advancePayload.purpose);
+        if (existingAdvance) advanceId = existingAdvance.id;
+      }
+      if (advanceId) {
+        try { await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId), advancePayload); } catch { /* 已核准/已匯款，略過 */ }
+        if (advanceId !== visa[advanceIdKey]) {
+          await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [advanceIdKey]: advanceId });
+        }
+      } else {
+        const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...advancePayload, status: '待審核' });
+        await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [advanceIdKey]: ref.id });
+      }
+    } else if (advanceId) {
+      try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', advanceId)); } catch { /* 已核准/已匯款，略過 */ }
+      await updateDoc(doc(db, 'tsaipei_inTaiwanVisa', visa.id), { [advanceIdKey]: '' });
     }
   }
 }
@@ -177,16 +232,19 @@ export default function ExpectedArrivalPage() {
   const studentById = (id) => students.find((s) => s.id === id);
   const today = new Date().toISOString().slice(0, 10);
 
-  // 補跑：體檢費用/接機及住宿費用已填、請款對象選「實習單位」、但還沒有連動
-  // 建立日常支出申請的紀錄(例如資料是在自動連動上線前填的，只有存檔那一刻
-  // 才會觸發連動)，這裡在每次資料變動時檢查一次補建，不用使用者重新打開
-  // 編輯視窗存檔一次才能補上。
+  // 補跑：體檢費用/接機及住宿費用已填、請款對象選「實習單位」/「鈞羽」/
+  // 「學生」、但還沒有連動建立日常支出申請的紀錄(例如資料是在自動連動
+  // 上線前填的，只有存檔那一刻才會觸發連動)，這裡在每次資料變動時檢查
+  // 一次補建，不用使用者重新打開編輯視窗存檔一次才能補上。
   useEffect(() => {
     if (!canEditPage) return;
     visaRecords.forEach((v) => {
-      const needsSync = ARRIVAL_FEE_SYNC_ITEMS.some(({ feeKey, idKey }) => {
+      const needsSync = ARRIVAL_FEE_SYNC_ITEMS.some(({ feeKey, idKey, advanceIdKey }) => {
         const fee = Number(v[feeKey]) || 0;
-        return fee > 0 && v.billTo === '實習單位' && !v[idKey];
+        if (fee <= 0) return false;
+        if (v.billTo === '實習單位' || v.billTo === '鈞羽') return !v[idKey];
+        if (v.billTo === '學生') return !v[idKey] || !v[advanceIdKey];
+        return false;
       });
       if (!needsSync) return;
       runArrivalFeeSync(v, ctx);
@@ -331,7 +389,7 @@ export default function ExpectedArrivalPage() {
       <div className="page-header">
         <div>
           <h2>預計入台/離台</h2>
-          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，請款對象選「實習單位」時會自動連動建立/更新日常支出申請跟對應客戶請款，「是否列入客戶請款」也會自動打勾；是否列入客戶請款也可以直接在表格裡手動勾選(純粹是人工追蹤用的欄位，不會影響實際有沒有算進客戶請款，真正決定要不要請款的是「請款對象」){!canSee && '（唯讀）'}</div>
+          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，會依「請款對象」自動連動建立/更新日常支出申請：選「實習單位」記一筆支出跟對應客戶請款(同時自動勾選「是否列入客戶請款」)，選「鈞羽」記一筆支出由鈞羽自行吸收不跟任何人請款，選「學生」記兩筆(公司代墊的支出+跟學生收回的收入)；是否列入客戶請款也可以直接在表格裡手動勾選(純粹是人工追蹤用的欄位，不會影響實際有沒有算進客戶請款，真正決定要不要請款的是「請款對象」){!canSee && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 顯示已結案</label>
