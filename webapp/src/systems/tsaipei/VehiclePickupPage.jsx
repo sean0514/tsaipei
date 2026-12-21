@@ -25,7 +25,24 @@ const VEHICLE_FEE_ITEM = '車資費用';
 // 好幾筆重複紀錄(实际发生过：好幾位學生各自被建立了 5 筆一樣的車資費用)。
 // 用這個 Set 記住「正在同步中」的安排紀錄 id，同步完成前即使 effect 又
 // 重新執行，也會跳過，避免同一筆安排紀錄被同時重複處理。
+//
+// 這個 Set 一定要連編輯視窗存檔(handleSave)那次手動呼叫也一起套用，不能
+// 只套在這個 useEffect 補跑上——存檔那一刻也會呼叫 syncVehicleFeeExpense，
+// 跟上面這個 useEffect 幾乎同時觸發，兩邊各自看到「還沒有連結 id」就各自
+// 新增一筆，前面那次「5 筆重複」的事故就是這樣來的。用 runVehicleFeeSync
+// 這個共用函式包起來，兩邊都改用它，確保同一筆安排紀錄不會同時被兩條
+// 路徑各自同步一次。
 const vehicleFeeSyncInFlight = new Set();
+
+async function runVehicleFeeSync(arrangement, ctx) {
+  if (vehicleFeeSyncInFlight.has(arrangement.id)) return;
+  vehicleFeeSyncInFlight.add(arrangement.id);
+  try {
+    await syncVehicleFeeExpense(arrangement, ctx);
+  } finally {
+    vehicleFeeSyncInFlight.delete(arrangement.id);
+  }
+}
 
 // 找出同一位學生底下、項目/用途說明都跟車資費用連動一致，但還沒有被任何
 // 安排紀錄串連回來(dailyExpenseApplicationId 沒有指到它)的既有日常支出
@@ -145,9 +162,7 @@ export default function VehiclePickupPage() {
     arrangements.forEach((a) => {
       const fee = Number(a.fee) || 0;
       if (fee > 0 && a.billTo === '實習單位' && !a.dailyExpenseApplicationId) {
-        if (vehicleFeeSyncInFlight.has(a.id)) return;
-        vehicleFeeSyncInFlight.add(a.id);
-        syncVehicleFeeExpense(a, ctx).finally(() => vehicleFeeSyncInFlight.delete(a.id));
+        runVehicleFeeSync(a, ctx);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +233,7 @@ export default function VehiclePickupPage() {
       let savedId = id;
       if (id) await update(id, rest);
       else savedId = (await add(rest)).id;
-      await syncVehicleFeeExpense({ ...rest, id: savedId }, ctx);
+      await runVehicleFeeSync({ ...rest, id: savedId }, ctx);
       setEditing(null);
     } catch (err) {
       alert(`儲存失敗：${err?.message || '請稍後再試'}`);
