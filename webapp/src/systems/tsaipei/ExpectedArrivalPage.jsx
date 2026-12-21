@@ -298,6 +298,12 @@ export default function ExpectedArrivalPage() {
     const { visaId, fields } = editingExtras;
     const payload = {};
     fields.forEach((f) => { payload[f.key] = data[f.key] || ''; });
+    // 請款對象選「實習單位」就代表這筆費用要跟客戶請款，「是否列入客戶
+    // 請款」這個(純人工追蹤用的)勾選欄位自動跟著打勾，不用使用者自己
+    // 另外手動勾一次，兩個欄位看起來意思一樣卻要分開操作容易漏勾。
+    if (fields === ARRIVAL_EXTRA_FIELDS && payload.billTo === '實習單位') {
+      payload.billedToClient = true;
+    }
     await update(visaId, payload);
     if (fields === ARRIVAL_EXTRA_FIELDS) {
       const visa = visaRecords.find((v) => v.id === visaId);
@@ -311,7 +317,7 @@ export default function ExpectedArrivalPage() {
       <div className="page-header">
         <div>
           <h2>預計入台/離台</h2>
-          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，請款對象選「實習單位」時會自動連動建立/更新日常支出申請跟對應客戶請款；是否列入客戶請款可以直接在表格裡勾選{!canSee && '（唯讀）'}</div>
+          <div className="page-desc">在台簽證追蹤裡填有入境或離境時間（第一次／第二次皆可）且落在今天前後兩個月內的學生，超過兩個月自動從清單移除；處理完的項目可以按「結案」提早從清單隱藏；入台清單的體檢費用/接機及住宿費用/請款對象按「編輯」填寫，請款對象選「實習單位」時會自動連動建立/更新日常支出申請跟對應客戶請款，「是否列入客戶請款」也會自動打勾；是否列入客戶請款也可以直接在表格裡手動勾選(純粹是人工追蹤用的欄位，不會影響實際有沒有算進客戶請款，真正決定要不要請款的是「請款對象」){!canSee && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           <label className="muted"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> 顯示已結案</label>
