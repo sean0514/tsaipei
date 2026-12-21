@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
 import { exportEntityCSV } from '../../lib/csv';
+import { studentProjectClientPair } from '../../lib/bonus';
 
 function studentFullLabel(s) {
   if (!s) return '(已刪除)';
@@ -43,7 +44,7 @@ function basicDocsCount(p) {
 }
 
 const CSV_FIELDS = [
-  { key: 'studentName', label: '學生' }, { key: 'company', label: '客戶' },
+  { key: 'studentName', label: '學生' }, { key: 'company', label: '客戶' }, { key: 'payrollBank', label: '發薪銀行' },
   { key: 'firstEntryDate', label: '入台日期' }, { key: 'appointmentDate', label: '預約開戶日期' }, { key: 'bankBranch', label: '銀行+分行' },
   ...BASIC_DOC_ITEMS.map((d) => ({ key: d.key, label: d.label })),
   { key: 'basicDocsReceived', label: '基資表(全部收齊)' }, { key: 'bankAccountReceived', label: '銀行帳戶' }, { key: 'confirmedDone', label: '確認完成' },
@@ -58,11 +59,18 @@ export default function BankAccountProgressPage() {
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: admittedList } = useCollection('tsaipei_admittedList');
   const { rows: positions } = useCollection('tsaipei_positions');
+  const { rows: clientList } = useCollection('tsaipei_clientList');
   const [q, setQ] = useState('');
   const [managingStudentId, setManagingStudentId] = useState(null);
 
   const ctx = { matches, admittedList, positions };
   const studentById = (id) => students.find((s) => s.id === id);
+  // 依客戶名稱自動帶入「客戶列表」裡設定的發薪銀行，不用另外手動填。
+  function payrollBankFor(studentId) {
+    const client = studentProjectClientPair(studentId, ctx)?.client;
+    if (!client) return '';
+    return clientList.find((c) => c.client === client)?.payrollBank || '';
+  }
 
   // 已入台名單：在台簽證追蹤裡填了第一次入台時間的學生，自動列入，不需要另外維護。
   const arrived = visaRecords.filter((v) => v.firstEntryDate);
@@ -108,6 +116,7 @@ export default function BankAccountProgressPage() {
       const row = {
         studentName: studentFullLabel(studentById(v.studentId)),
         company: studentCompanyLabel(v.studentId, ctx),
+        payrollBank: payrollBankFor(v.studentId),
         firstEntryDate: v.firstEntryDate,
         appointmentDate: p.appointmentDate || '',
         bankBranch: p.bankBranch || '',
@@ -127,7 +136,7 @@ export default function BankAccountProgressPage() {
         <table>
           <thead>
             <tr>
-              <th>學生</th><th>客戶</th><th>入台日期</th><th>預約開戶日期</th><th>銀行+分行</th><th>基資表</th><th>銀行帳戶</th>
+              <th>學生</th><th>客戶</th><th>發薪銀行</th><th>入台日期</th><th>預約開戶日期</th><th>銀行+分行</th><th>基資表</th><th>銀行帳戶</th>
               {canEditPage && showConfirm && <th></th>}
             </tr>
           </thead>
@@ -139,6 +148,7 @@ export default function BankAccountProgressPage() {
                 <tr key={v.id}>
                   <td>{studentFullLabel(studentById(v.studentId))}</td>
                   <td>{studentCompanyLabel(v.studentId, ctx)}</td>
+                  <td>{payrollBankFor(v.studentId) || '—'}</td>
                   <td>{v.firstEntryDate}</td>
                   <td>
                     {canEditPage ? (
@@ -167,7 +177,7 @@ export default function BankAccountProgressPage() {
                 </tr>
               );
             })}
-            {items.length === 0 && <tr><td colSpan={canEditPage && showConfirm ? 8 : 7} className="muted">沒有資料</td></tr>}
+            {items.length === 0 && <tr><td colSpan={canEditPage && showConfirm ? 9 : 8} className="muted">沒有資料</td></tr>}
           </tbody>
         </table>
       </div>
