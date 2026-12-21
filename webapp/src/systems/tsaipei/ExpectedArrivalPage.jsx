@@ -48,6 +48,22 @@ const ARRIVAL_FEE_SYNC_ITEMS = [
 // 同步中」的簽證紀錄 id，同步完成前即使 effect 又重新執行，也會跳過。
 const arrivalFeeSyncInFlight = new Set();
 
+// 使用者在編輯視窗存檔(handleSaveExtras)時也會手動呼叫一次同步，這個
+// 呼叫跟上面的 useEffect 補跑是同一個 Set，確保兩邊不會在同一筆簽證紀錄
+// 「還沒連結 id」的同一個時間窗口裡各自跑一次 syncArrivalFeeExpenses──
+// 不然存檔那一刻跟 useEffect 補跑幾乎同時觸發，兩邊都看到「還沒有連結
+// id」就各自新增一筆，變成同一位學生在日常支出申請裡出現兩筆一模一樣
+// 的紀錄(只有其中一筆最後會被簽證紀錄的連結欄位指到，另一筆變成孤兒)。
+async function runArrivalFeeSync(visa, ctx) {
+  if (arrivalFeeSyncInFlight.has(visa.id)) return;
+  arrivalFeeSyncInFlight.add(visa.id);
+  try {
+    await syncArrivalFeeExpenses(visa, ctx);
+  } finally {
+    arrivalFeeSyncInFlight.delete(visa.id);
+  }
+}
+
 // 找出同一位學生底下、項目/用途說明都一致，但還沒有被任何在台簽證追蹤
 // 紀錄串連回來(healthCheckFeeApplicationId/pickupAccommodationFeeApplicationId
 // 都沒有指到它)的既有日常支出申請。連結欄位如果因故不見了，用這個找回
@@ -173,9 +189,7 @@ export default function ExpectedArrivalPage() {
         return fee > 0 && v.billTo === '實習單位' && !v[idKey];
       });
       if (!needsSync) return;
-      if (arrivalFeeSyncInFlight.has(v.id)) return;
-      arrivalFeeSyncInFlight.add(v.id);
-      syncArrivalFeeExpenses(v, ctx).finally(() => arrivalFeeSyncInFlight.delete(v.id));
+      runArrivalFeeSync(v, ctx);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visaRecords, canEditPage]);
@@ -307,7 +321,7 @@ export default function ExpectedArrivalPage() {
     await update(visaId, payload);
     if (fields === ARRIVAL_EXTRA_FIELDS) {
       const visa = visaRecords.find((v) => v.id === visaId);
-      await syncArrivalFeeExpenses({ ...visa, ...payload, id: visaId }, ctx);
+      await runArrivalFeeSync({ ...visa, ...payload, id: visaId }, ctx);
     }
     setEditingExtras(null);
   }
