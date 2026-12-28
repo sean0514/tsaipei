@@ -76,6 +76,18 @@ export default function ForeignPaymentPage() {
   const remainingAmount = (r) =>
     (Number(r.amount) || 0) - (Number(r.foreignRefund1) || 0) - (Number(r.foreignRefund2) || 0) - (Number(r.foreignRefund3) || 0);
 
+  // 國外回款1/2/3的「日期」會從「國外補助申請」的回款時間1/2/3自動帶入，
+  // 但「金額」需要使用者自己手動填(代表真的收到供應商退回的錢)，不會被
+  // 自動覆蓋——所以只要日期或金額任一個有值就要顯示出來，不能像以前那樣
+  // 只看金額有沒有值，不然日期已經同步過來，畫面卻因為金額還沒填而顯示
+  // 「—」，看起來像完全沒連動。
+  const refundCell = (r, amountKey, dateKey) => {
+    const amount = r[amountKey];
+    const date = r[dateKey];
+    if (!amount && !date) return '—';
+    return `${amount ? Number(amount).toLocaleString() : '尚無金額'}${date ? `（${date}）` : ''}`;
+  };
+
   const canArchive = () => canEditPage && ARCHIVE_ROLES.includes(role);
 
   const searchQuery = q.trim().toLowerCase();
@@ -136,9 +148,9 @@ export default function ForeignPaymentPage() {
                     {r.amount ? `${r.currency || '台幣'} ${Number(r.amount).toLocaleString()}` : '—'}
                     {r.currency === '美金' && r.twdAmount ? `（台幣 ${Number(r.twdAmount).toLocaleString()}）` : ''}
                   </td>
-                  <td>{r.foreignRefund1 ? `${Number(r.foreignRefund1).toLocaleString()}${r.foreignRefund1Date ? `（${r.foreignRefund1Date}）` : ''}` : '—'}</td>
-                  <td>{r.foreignRefund2 ? `${Number(r.foreignRefund2).toLocaleString()}${r.foreignRefund2Date ? `（${r.foreignRefund2Date}）` : ''}` : '—'}</td>
-                  <td>{r.foreignRefund3 ? `${Number(r.foreignRefund3).toLocaleString()}${r.foreignRefund3Date ? `（${r.foreignRefund3Date}）` : ''}` : '—'}</td>
+                  <td>{refundCell(r, 'foreignRefund1', 'foreignRefund1Date')}</td>
+                  <td>{refundCell(r, 'foreignRefund2', 'foreignRefund2Date')}</td>
+                  <td>{refundCell(r, 'foreignRefund3', 'foreignRefund3Date')}</td>
                   <td>{r.amount ? remainingAmount(r).toLocaleString() : '—'}</td>
                   <td>{refundCollectionStatus(r)}</td>
                   <td>{r.notes || '—'}</td>
