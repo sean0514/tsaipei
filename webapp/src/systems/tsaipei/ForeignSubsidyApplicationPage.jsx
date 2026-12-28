@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { addDoc, collection, getDocs, query, updateDoc, where } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, query, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useCollection } from '../../lib/useCollection';
 import { canEdit as computeCanEdit } from '../../lib/permissions';
@@ -10,6 +10,98 @@ import { exportEntityCSV } from '../../lib/csv';
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7);
+}
+
+// 這筆補助款最後要跟誰收回來：「國外供應商」代表供應商本來就會自己退回
+// 這筆錢，不需要另外跟任何人請款(預設值，維持舊資料原本的行為)；「實習
+// 單位」代表公司先代墊，之後要跟這個學生所屬的實習單位(客戶)請款收回來；
+// 「學生」代表公司先代墊，之後要跟學生本人收回來。
+const REFUND_TARGETS = ['', '國外供應商', '實習單位', '學生'];
+const REFUND_SYNCED_STATUSES = ['已核准', '已匯款'];
+
+// 回款對象選「實習單位」或「學生」時，自動連動建立/更新一筆日常支出申請，
+// 讓這筆補助款併入客戶請款計算(billToCompany=實習單位，比照
+// ExpectedArrivalPage.jsx 的「實習單位」模式)，或併入學生請款計算
+// (type=收入、不指定billToCompany，比照「學生」模式，見
+// StudentBillingPage.jsx 的 studentIncomeTotal)。回款對象選「國外供應商」
+// 或清空，或還沒核准/匯款，都不連動，已經建立過的連動紀錄要跟著刪除，
+// 不留孤兒紀錄。
+const foreignSubsidyRefundSyncInFlight = new Set();
+
+async function runForeignSubsidyRefundSync(app, ctx) {
+  if (foreignSubsidyRefundSyncInFlight.has(app.id)) return;
+  foreignSubsidyRefundSyncInFlight.add(app.id);
+  try {
+    await syncForeignSubsidyRefund(app, ctx);
+  } finally {
+    foreignSubsidyRefundSyncInFlight.delete(app.id);
+  }
+}
+
+// 找出同一位學生底下、項目/用途說明都一致，但還沒有被任何國外補助申請
+// 紀錄串連回來(refundApplicationId沒有指到它)的既有日常支出申請，避免
+// 誤判成「還沒建立」又另外新增一筆重複的紀錄(跟 ExpectedArrivalPage.jsx
+// 的 findUnlinkedArrivalExpense 同一套做法)。
+function findUnlinkedSubsidyRefund(dailyExpenseApplications, applications, studentId, purpose) {
+  const linkedIds = new Set();
+  applications.forEach((a) => { if (a.refundApplicationId) linkedIds.add(a.refundApplicationId); });
+  return dailyExpenseApplications.find((d) => (
+    d.studentId === studentId && d.item === '國外補助款' && d.purpose === purpose && !linkedIds.has(d.id)
+  ));
+}
+
+function companyForStudentId(studentId, { matches, positions }) {
+  const m = matches.find((mm) => mm.studentId === studentId);
+  return m ? positions.find((p) => p.id === m.positionId)?.company || '' : '';
+}
+
+async function syncForeignSubsidyRefund(app, ctx) {
+  const { dailyExpenseApplications = [], applications = [] } = ctx;
+  let chargeId = app.refundApplicationId;
+
+  let mode = '';
+  if (REFUND_SYNCED_STATUSES.includes(app.status) && app.refundTarget === '實習單位') mode = 'company';
+  else if (REFUND_SYNCED_STATUSES.includes(app.status) && app.refundTarget === '學生') mode = 'student';
+
+  if (!mode) {
+    if (chargeId) {
+      // 已核准/已匯款的日常支出申請紀錄會被 Firestore 規則鎖定，刪不掉；
+      // 遇到鎖定就略過，不要讓錯誤往外丟導致下面清空連結欄位的動作也沒
+      // 執行到。
+      try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ }
+      await updateDoc(doc(db, 'tsaipei_foreignSubsidyApplications', app.id), { refundApplicationId: '' });
+    }
+    return;
+  }
+
+  const companyName = app.internshipCompany || companyForStudentId(app.studentId, ctx);
+  const date = app.refundDate1 || app.remittanceDate || new Date().toISOString().slice(0, 10);
+  const payload = {
+    studentId: app.studentId || '',
+    item: '國外補助款',
+    purpose: `${app.purpose || '國外補助款'}（國外補助申請頁面自動建立，${mode === 'company' ? '跟實習單位收回代墊款' : '跟學生收回代墊款'}）`,
+    amount: Number(app.amount) || 0,
+    currency: app.currency || '台幣',
+    twdAmount: app.currency === '美金' ? (app.twdAmount || '') : '',
+    date,
+    type: mode === 'company' ? '支出' : '收入',
+    billToCompany: mode === 'company' ? companyName : '',
+    invoiceType: mode === 'company' ? '供應商發票' : '',
+  };
+  if (!chargeId) {
+    const existing = findUnlinkedSubsidyRefund(dailyExpenseApplications, applications, app.studentId || '', payload.purpose);
+    if (existing) chargeId = existing.id;
+  }
+  if (chargeId) {
+    // 已核准/已匯款的紀錄內容鎖定改不動，略過內容更新，但連結欄位還是要補上。
+    try { await updateDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId), payload); } catch { /* 已核准/已匯款，略過 */ }
+    if (chargeId !== app.refundApplicationId) {
+      await updateDoc(doc(db, 'tsaipei_foreignSubsidyApplications', app.id), { refundApplicationId: chargeId });
+    }
+  } else {
+    const ref = await addDoc(collection(db, 'tsaipei_dailyExpenseApplications'), { ...payload, status: '待審核' });
+    await updateDoc(doc(db, 'tsaipei_foreignSubsidyApplications', app.id), { refundApplicationId: ref.id });
+  }
 }
 
 // 已核准／已匯款自動在「國外付款紀錄」帶入/同步一筆待付款紀錄，單位名稱
@@ -33,6 +125,15 @@ async function syncApprovedPayment(app) {
     twdAmount: app.currency === '美金' ? (app.twdAmount || '') : '',
     paymentDate: app.remittanceDate || '',
     notes: app.purpose || '',
+    // 回款對象選「實習單位」或「學生」才代表這筆補助款真的需要收回來，這
+    // 裡填的回款時間1/2/3才帶到國外付款紀錄對應的國外回款1/2/3日期欄位，
+    // 不用使用者兩邊各填一次；回款對象選「國外供應商」或清空就不帶(不覆蓋
+    // 使用者在國外付款紀錄那邊可能已經手動填的日期/金額)。
+    ...((app.refundTarget === '實習單位' || app.refundTarget === '學生') ? {
+      foreignRefund1Date: app.refundDate1 || '',
+      foreignRefund2Date: app.refundDate2 || '',
+      foreignRefund3Date: app.refundDate3 || '',
+    } : {}),
   };
   if (snap.empty) {
     // 國外付款紀錄已經簡化成只有「已匯款」一種狀態（不再有待審核/已核准/
@@ -60,6 +161,7 @@ const CSV_FIELDS = [
   { key: 'school', label: '就讀學校' }, { key: 'internshipCompany', label: '實習單位' },
   { key: 'remittanceDate', label: '匯款日期' }, { key: 'purpose', label: '用途說明' }, { key: 'currency', label: '幣別' }, { key: 'amount', label: '金額' }, { key: 'twdAmount', label: '台幣金額' },
   { key: 'invoiceReceived', label: '是否收到發票' },
+  { key: 'refundTarget', label: '回款對象' }, { key: 'refundDate1', label: '回款時間1' }, { key: 'refundDate2', label: '回款時間2' }, { key: 'refundDate3', label: '回款時間3' },
   { key: 'notes', label: '備註' }, { key: 'status', label: '審核狀態' }, { key: 'confirmedClosed', label: '結案' }, { key: 'archived', label: '封存' },
 ];
 
@@ -71,6 +173,7 @@ export default function ForeignSubsidyApplicationPage() {
   const { rows: users } = useCollection('tsaipei_users');
   const { rows: matches } = useCollection('tsaipei_matches');
   const { rows: positions } = useCollection('tsaipei_positions');
+  const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const [month, setMonth] = useState(currentMonthStr());
@@ -78,17 +181,39 @@ export default function ForeignSubsidyApplicationPage() {
   const [showClosed, setShowClosed] = useState(false);
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_foreignSubsidyApplications', CSV_FIELDS, { entityLabel: '國外補助申請', requiredKeys: ['purpose'], canEdit: canEditPage });
 
+  const refundSyncCtx = { dailyExpenseApplications, applications: rows, matches, positions };
+
+  // 補跑：回款對象選「實習單位」或「學生」、狀態是已核准/已匯款、但還沒有
+  // 連動建立日常支出申請的紀錄(例如資料是在這個功能上線前就存在，或是用
+  // CSV 匯入的)，這裡在每次資料變動時檢查一次補建，不用使用者重新打開
+  // 編輯視窗存檔一次才能補上。
+  useEffect(() => {
+    if (!canEditPage) return;
+    rows.forEach((r) => {
+      const needsSync = REFUND_SYNCED_STATUSES.includes(r.status)
+        && (r.refundTarget === '實習單位' || r.refundTarget === '學生')
+        && !r.refundApplicationId;
+      if (!needsSync) return;
+      runForeignSubsidyRefundSync(r, refundSyncCtx);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, dailyExpenseApplications, canEditPage]);
+
   // 補同步：這次修正之前，只有狀態「剛好轉成已核准」那個瞬間才會同步到
   // 國外付款紀錄，已核准後很快又轉成已匯款的申請都沒同步到。掃一次所有
   // 已核准／已匯款的申請，全部重新同步一次(syncApprovedPayment 本身是
-  // upsert，同步過的紀錄不會重複建立)。
+  // upsert，同步過的紀錄不會重複建立)；同時也補跑一次回款對象的連動
+  // (runForeignSubsidyRefundSync 本身有防重複的 Set，不會建出重複紀錄)。
   async function handleBackfillSync() {
     const targets = rows.filter((r) => SYNCED_STATUSES.includes(r.status));
     if (!targets.length) { alert('沒有已核准或已匯款的申請需要同步。'); return; }
     if (!window.confirm(`確定要重新同步 ${targets.length} 筆已核准/已匯款的申請到國外付款紀錄嗎？`)) return;
     setBackfilling(true);
     try {
-      for (const r of targets) await syncApprovedPayment(r);
+      for (const r of targets) {
+        await syncApprovedPayment(r);
+        await runForeignSubsidyRefundSync(r, refundSyncCtx);
+      }
       alert(`已同步 ${targets.length} 筆申請。`);
     } catch (err) {
       alert(`同步失敗：${err.message || err}`);
@@ -137,8 +262,11 @@ export default function ForeignSubsidyApplicationPage() {
       const { id, ...rest } = data;
       await update(id, rest);
       await syncApprovedPayment({ ...rest, id });
+      await runForeignSubsidyRefundSync({ ...rest, id }, refundSyncCtx);
     } else {
-      await add({ status: '待審核', currency: '台幣', ...data });
+      const payload = { status: '待審核', currency: '台幣', ...data };
+      const ref = await add(payload);
+      await runForeignSubsidyRefundSync({ ...payload, id: ref.id }, refundSyncCtx);
     }
     setEditing(null);
   }
@@ -148,7 +276,7 @@ export default function ForeignSubsidyApplicationPage() {
       <div className="page-header">
         <div>
           <h2>國外補助申請</h2>
-          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，會自動連動建立/更新一筆日常支出申請，併入實習單位(客戶)請款計算或學生請款計算，選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3日期欄位，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增申請</button>}
@@ -169,7 +297,7 @@ export default function ForeignSubsidyApplicationPage() {
             <div className="card" key={status}>
               <h3 style={{ marginTop: 0 }}>{status}（{groups[status].length}）</h3>
               <div className="table-wrap sticky-header"><table>
-                <thead><tr><th>申請人</th><th>學生來源</th><th>學生</th><th>就讀學校</th><th>實習單位</th><th>匯款日期</th><th>用途說明</th><th>金額</th><th>是否收到發票</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
+                <thead><tr><th>申請人</th><th>學生來源</th><th>學生</th><th>就讀學校</th><th>實習單位</th><th>匯款日期</th><th>用途說明</th><th>金額</th><th>是否收到發票</th><th>回款對象</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
                 <tbody>
                   {groups[status].map((r) => (
                     <tr key={r.id}>
@@ -192,31 +320,32 @@ export default function ForeignSubsidyApplicationPage() {
                           </select>
                         ) : (r.invoiceReceived || '—')}
                       </td>
+                      <td>{r.refundTarget || '—'}</td>
                       <td>{r.notes || '—'}</td>
                       {canEditPage && (
                         <td className="row-actions">
                           {status === '待審核' && (
                             <>
-                              <button disabled={!canApproveInvoice(r)} title={!canApproveInvoice(r) ? '請先勾選「是否收到發票」才能核准' : undefined} onClick={async () => { await update(r.id, { status: '已核准' }); await syncApprovedPayment({ ...r, status: '已核准' }); }}>已核准</button>
-                              <button disabled={!canApproveInvoice(r)} title={!canApproveInvoice(r) ? '請先勾選「是否收到發票」才能核准' : undefined} onClick={async () => { await update(r.id, { status: '已匯款' }); await syncApprovedPayment({ ...r, status: '已匯款' }); }}>已匯款</button>
-                              <button onClick={() => update(r.id, { status: '退回' })}>退回</button>
+                              <button disabled={!canApproveInvoice(r)} title={!canApproveInvoice(r) ? '請先勾選「是否收到發票」才能核准' : undefined} onClick={async () => { await update(r.id, { status: '已核准' }); await syncApprovedPayment({ ...r, status: '已核准' }); await runForeignSubsidyRefundSync({ ...r, status: '已核准' }, refundSyncCtx); }}>已核准</button>
+                              <button disabled={!canApproveInvoice(r)} title={!canApproveInvoice(r) ? '請先勾選「是否收到發票」才能核准' : undefined} onClick={async () => { await update(r.id, { status: '已匯款' }); await syncApprovedPayment({ ...r, status: '已匯款' }); await runForeignSubsidyRefundSync({ ...r, status: '已匯款' }, refundSyncCtx); }}>已匯款</button>
+                              <button onClick={async () => { await update(r.id, { status: '退回' }); await runForeignSubsidyRefundSync({ ...r, status: '退回' }, refundSyncCtx); }}>退回</button>
                             </>
                           )}
                           {status === '已核准' && (
                             <>
-                              <button onClick={async () => { await update(r.id, { status: '已匯款' }); await syncApprovedPayment({ ...r, status: '已匯款' }); }}>已匯款</button>
-                              <button onClick={() => update(r.id, { status: '待審核' })}>退回(回到待審核)</button>
+                              <button onClick={async () => { await update(r.id, { status: '已匯款' }); await syncApprovedPayment({ ...r, status: '已匯款' }); await runForeignSubsidyRefundSync({ ...r, status: '已匯款' }, refundSyncCtx); }}>已匯款</button>
+                              <button onClick={async () => { await update(r.id, { status: '待審核' }); await runForeignSubsidyRefundSync({ ...r, status: '待審核' }, refundSyncCtx); }}>退回(回到待審核)</button>
                             </>
                           )}
                           {status === '已匯款' && (
-                            <button onClick={() => update(r.id, { status: '已核准' })}>退回(回到已核准)</button>
+                            <button onClick={async () => { await update(r.id, { status: '已核准' }); await runForeignSubsidyRefundSync({ ...r, status: '已核准' }, refundSyncCtx); }}>退回(回到已核准)</button>
                           )}
                           {status === '退回' && STATUSES.filter((s) => s !== status).map((s) => (
                             <button
                               key={s}
                               disabled={(s === '已核准' || s === '已匯款') && !canApproveInvoice(r)}
                               title={(s === '已核准' || s === '已匯款') && !canApproveInvoice(r) ? '請先勾選「是否收到發票」才能核准' : undefined}
-                              onClick={async () => { await update(r.id, { status: s }); await syncApprovedPayment({ ...r, status: s }); }}
+                              onClick={async () => { await update(r.id, { status: s }); await syncApprovedPayment({ ...r, status: s }); await runForeignSubsidyRefundSync({ ...r, status: s }, refundSyncCtx); }}
                             >{s}</button>
                           ))}
                           <button onClick={() => setEditing(r)}>編輯</button>
@@ -228,7 +357,7 @@ export default function ForeignSubsidyApplicationPage() {
                       )}
                     </tr>
                   ))}
-                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 11 : 10} className="muted">沒有資料</td></tr>}
+                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 12 : 11} className="muted">沒有資料</td></tr>}
                 </tbody>
               </table></div>
             </div>
@@ -384,6 +513,24 @@ function ForeignSubsidyFormModal({ initial, students, users, positions, matches,
                 <option value="">請選擇</option>
                 {INVOICE_RECEIVED_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
+            </label>
+            <label>
+              回款對象
+              <select value={form.refundTarget || ''} onChange={(e) => setForm({ ...form, refundTarget: e.target.value })}>
+                {REFUND_TARGETS.map((o) => <option key={o} value={o}>{o || '請選擇'}</option>)}
+              </select>
+            </label>
+            <label>
+              回款時間1
+              <input type="date" value={form.refundDate1 || ''} onChange={(e) => setForm({ ...form, refundDate1: e.target.value })} />
+            </label>
+            <label>
+              回款時間2
+              <input type="date" value={form.refundDate2 || ''} onChange={(e) => setForm({ ...form, refundDate2: e.target.value })} />
+            </label>
+            <label>
+              回款時間3
+              <input type="date" value={form.refundDate3 || ''} onChange={(e) => setForm({ ...form, refundDate3: e.target.value })} />
             </label>
             <label style={{ gridColumn: 'span 2' }}>
               備註
