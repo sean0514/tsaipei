@@ -201,6 +201,7 @@ export default function StudentBillingPage() {
   const { rows: dormitories } = useCollection('tsaipei_dormitories');
   const { rows: utilities } = useCollection('tsaipei_dormitoryUtilities');
   const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
+  const { rows: foreignSubsidyApplications } = useCollection('tsaipei_foreignSubsidyApplications');
   const { rows: payments, add: addPayment, update: updatePayment } = useCollection('tsaipei_studentBillingPayments');
   const { rows: billingLocks, add: addBillingLock, remove: removeBillingLock } = useCollection('tsaipei_studentBillingLocks');
   const {
@@ -459,16 +460,28 @@ export default function StudentBillingPage() {
   // 申請裡類型=收入、已核准/已匯款、日期落在這個月的金額加總——但「須請款
   // (實習單位)」有選企業的，改跟那家企業收(算進客戶請款計算，見
   // lib/bonus.js buildDailyExpenseChargeTotals)，不算進學生自己要繳的
-  // 金額，避免同一筆錢跟學生、客戶各收一次。
+  // 金額，避免同一筆錢跟學生、客戶各收一次。另外還要加上「國外補助申請」
+  // 回款對象=學生、已核准/已匯款的金額(不經過日常支出申請，核准/已匯款
+  // 當下就直接算進來，見下面 foreignSubsidyIncome)。
   function studentIncomeTotal(studentId, monthStr) {
     if (!studentId) return 0;
-    return dailyExpenseApplications
+    const dailyExpenseIncome = dailyExpenseApplications
       .filter((app) => app.studentId === studentId)
       .filter((app) => (app.type || '支出') === '收入')
       .filter((app) => !app.billToCompany || app.billToCompany === NOT_BILLABLE)
       .filter((app) => DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status))
       .filter((app) => (app.date || '').slice(0, 7) === monthStr)
       .reduce((sum, app) => sum + dailyExpenseBillingAmountTwd(app), 0);
+    // 國外補助申請「回款對象=學生」、已核准/已匯款的紀錄，直接算進這裡，
+    // 不經過日常支出申請(核准/已匯款當下就生效，理由同客戶請款計算那邊，
+    // 見 ForeignSubsidyApplicationPage.jsx 的 syncForeignSubsidyRefund)。
+    const foreignSubsidyIncome = (foreignSubsidyApplications || [])
+      .filter((app) => app.studentId === studentId)
+      .filter((app) => app.refundTarget === '學生')
+      .filter((app) => DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status))
+      .filter((app) => (app.refundDate1 || app.remittanceDate || '').slice(0, 7) === monthStr)
+      .reduce((sum, app) => sum + (Number(app.refundAmount) || Number(app.amount) || 0), 0);
+    return dailyExpenseIncome + foreignSubsidyIncome;
   }
 
   function dormIdByName(name) {
