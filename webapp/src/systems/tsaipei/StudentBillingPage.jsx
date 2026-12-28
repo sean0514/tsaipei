@@ -7,6 +7,7 @@ import { useSystemProfile } from '../../auth/useSystemAccess';
 import {
   studentProjectClientPair, currentYear, NOT_BILLABLE,
   ELECTRICITY_FLAT_FEE_PER_HEAD, isNantouZhushanDorm, NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD, utilityResidentsOf, dailyExpenseBillingAmountTwd,
+  foreignSubsidyRefundAmountForMonth,
 } from '../../lib/bonus';
 import { downloadStudentBillingStatements } from '../../lib/studentBillingStatement';
 
@@ -475,12 +476,13 @@ export default function StudentBillingPage() {
     // 國外補助申請「回款對象=學生」、已核准/已匯款的紀錄，直接算進這裡，
     // 不經過日常支出申請(核准/已匯款當下就生效，理由同客戶請款計算那邊，
     // 見 ForeignSubsidyApplicationPage.jsx 的 syncForeignSubsidyRefund)。
+    // 回款時間1/2/3分好幾期還的話，每一期命中這個月就各算一次「回款金額」
+    // (見 lib/bonus.js foreignSubsidyRefundAmountForMonth)，不是只算第一期。
     const foreignSubsidyIncome = (foreignSubsidyApplications || [])
       .filter((app) => app.studentId === studentId)
       .filter((app) => app.refundTarget === '學生')
       .filter((app) => DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status))
-      .filter((app) => (app.refundDate1 || app.remittanceDate || '').slice(0, 7) === monthStr)
-      .reduce((sum, app) => sum + (Number(app.refundAmount) || Number(app.amount) || 0), 0);
+      .reduce((sum, app) => sum + foreignSubsidyRefundAmountForMonth(app, monthStr), 0);
     return dailyExpenseIncome + foreignSubsidyIncome;
   }
 
