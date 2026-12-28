@@ -19,13 +19,15 @@ function currentMonthStr() {
 const REFUND_TARGETS = ['', '國外供應商', '實習單位', '學生'];
 const REFUND_SYNCED_STATUSES = ['已核准', '已匯款'];
 
-// 回款對象選「實習單位」或「學生」時，自動連動建立/更新一筆日常支出申請，
-// 讓這筆補助款併入客戶請款計算(billToCompany=實習單位，比照
-// ExpectedArrivalPage.jsx 的「實習單位」模式)，或併入學生請款計算
-// (type=收入、不指定billToCompany，比照「學生」模式，見
-// StudentBillingPage.jsx 的 studentIncomeTotal)。回款對象選「國外供應商」
-// 或清空，或還沒核准/匯款，都不連動，已經建立過的連動紀錄要跟著刪除，
-// 不留孤兒紀錄。
+// 回款對象選「學生」時，自動連動建立/更新一筆日常支出申請(type=收入、
+// 不指定billToCompany)，讓這筆補助款併入學生請款計算(比照
+// StudentBillingPage.jsx 的 studentIncomeTotal)。回款對象選「實習單位」
+// 不經過日常支出申請，直接算進客戶請款計算(見 lib/bonus.js
+// buildForeignSubsidyClientChargeTotals)，核准/已匯款當下就生效，不用
+// 另外在日常支出申請頁面跑一次核准手續，也避免跟國外付款紀錄的匯款支出
+// (CompanyProfitLossPage.jsx foreignPaymentExpenseForMonth)重複計入公司
+// 損益支出。回款對象選「國外供應商」或清空，或還沒核准/匯款，都不連動，
+// 已經建立過的連動紀錄要跟著刪除，不留孤兒紀錄。
 const foreignSubsidyRefundSyncInFlight = new Set();
 
 async function runForeignSubsidyRefundSync(app, ctx) {
@@ -50,44 +52,37 @@ function findUnlinkedSubsidyRefund(dailyExpenseApplications, applications, stude
   ));
 }
 
-function companyForStudentId(studentId, { matches, positions }) {
-  const m = matches.find((mm) => mm.studentId === studentId);
-  return m ? positions.find((p) => p.id === m.positionId)?.company || '' : '';
-}
-
 async function syncForeignSubsidyRefund(app, ctx) {
   const { dailyExpenseApplications = [], applications = [] } = ctx;
   let chargeId = app.refundApplicationId;
 
-  let mode = '';
-  if (REFUND_SYNCED_STATUSES.includes(app.status) && app.refundTarget === '實習單位') mode = 'company';
-  else if (REFUND_SYNCED_STATUSES.includes(app.status) && app.refundTarget === '學生') mode = 'student';
+  const mode = (REFUND_SYNCED_STATUSES.includes(app.status) && app.refundTarget === '學生') ? 'student' : '';
 
   if (!mode) {
     if (chargeId) {
       // 已核准/已匯款的日常支出申請紀錄會被 Firestore 規則鎖定，刪不掉；
       // 遇到鎖定就略過，不要讓錯誤往外丟導致下面清空連結欄位的動作也沒
-      // 執行到。
+      // 執行到。這裡也負責清掉「實習單位」模式改版前留下的孤兒連動紀錄
+      // (見上面 useEffect 的補跑條件)。
       try { await deleteDoc(doc(db, 'tsaipei_dailyExpenseApplications', chargeId)); } catch { /* 已核准/已匯款，略過 */ }
       await updateDoc(doc(db, 'tsaipei_foreignSubsidyApplications', app.id), { refundApplicationId: '' });
     }
     return;
   }
 
-  const companyName = app.internshipCompany || companyForStudentId(app.studentId, ctx);
   const date = app.refundDate1 || app.remittanceDate || new Date().toISOString().slice(0, 10);
   const payload = {
     studentId: app.studentId || '',
     item: '國外補助款',
-    purpose: `${app.purpose || '國外補助款'}（國外補助申請頁面自動建立，${mode === 'company' ? '跟實習單位收回代墊款' : '跟學生收回代墊款'}）`,
+    purpose: `${app.purpose || '國外補助款'}（國外補助申請頁面自動建立，跟學生收回代墊款）`,
     // 「回款金額」沒填就用補助款本身的「金額」(維持加這個欄位之前的行為)。
     amount: Number(app.refundAmount) || Number(app.amount) || 0,
     currency: app.currency || '台幣',
     twdAmount: app.currency === '美金' ? (app.twdAmount || '') : '',
     date,
-    type: mode === 'company' ? '支出' : '收入',
-    billToCompany: mode === 'company' ? companyName : '',
-    invoiceType: mode === 'company' ? '供應商發票' : '',
+    type: '收入',
+    billToCompany: '',
+    invoiceType: '',
   };
   if (!chargeId) {
     const existing = findUnlinkedSubsidyRefund(dailyExpenseApplications, applications, app.studentId || '', payload.purpose);
@@ -190,16 +185,19 @@ export default function ForeignSubsidyApplicationPage() {
 
   const refundSyncCtx = { dailyExpenseApplications, applications: rows, matches, positions };
 
-  // 補跑：回款對象選「實習單位」或「學生」、狀態是已核准/已匯款、但還沒有
-  // 連動建立日常支出申請的紀錄(例如資料是在這個功能上線前就存在，或是用
-  // CSV 匯入的)，這裡在每次資料變動時檢查一次補建，不用使用者重新打開
-  // 編輯視窗存檔一次才能補上。
+  // 補跑：回款對象選「學生」、狀態是已核准/已匯款、但還沒有連動建立日常
+  // 支出申請的紀錄(例如資料是在這個功能上線前就存在，或是用CSV匯入的)，
+  // 這裡在每次資料變動時檢查一次補建，不用使用者重新打開編輯視窗存檔一次
+  // 才能補上。回款對象選「實習單位」改成直接算進客戶請款計算(見
+  // lib/bonus.js buildForeignSubsidyClientChargeTotals)，不再連動日常支出
+  // 申請；這裡額外檢查「實習單位」但refundApplicationId還留著舊連結的
+  // 情況(這個功能改版之前建立的)，觸發一次同步把舊的孤兒日常支出申請
+  // 清掉，避免跟新的直接計算方式重複算兩次。
   useEffect(() => {
     if (!canEditPage) return;
     rows.forEach((r) => {
       const needsSync = REFUND_SYNCED_STATUSES.includes(r.status)
-        && (r.refundTarget === '實習單位' || r.refundTarget === '學生')
-        && !r.refundApplicationId;
+        && ((r.refundTarget === '學生' && !r.refundApplicationId) || (r.refundTarget === '實習單位' && r.refundApplicationId));
       if (!needsSync) return;
       runForeignSubsidyRefundSync(r, refundSyncCtx);
     });

@@ -415,6 +415,7 @@ export default function CompanyProfitLossPage() {
   const { rows: inTaiwanVisaRecords, loading: l5 } = useCollection('tsaipei_inTaiwanVisa');
   const { rows: clientFeeSetupRecords, loading: l6 } = useCollection('tsaipei_clientFeeSetup');
   const { rows: dailyExpenseApplications, loading: l7 } = useCollection('tsaipei_dailyExpenseApplications');
+  const { rows: foreignSubsidyApplications, loading: l16 } = useCollection('tsaipei_foreignSubsidyApplications');
   const { rows: internalFeeSetupRecords, loading: l8 } = useCollection('tsaipei_internalFeeSetup');
   const { rows: dormitories, loading: l9 } = useCollection('tsaipei_dormitories');
   const { rows: housingRecords, loading: l10 } = useCollection('tsaipei_housingRecords');
@@ -430,9 +431,9 @@ export default function CompanyProfitLossPage() {
 
   const ctx = {
     students, matches, positions, admittedList, inTaiwanVisaRecords, clientFeeSetupRecords,
-    dailyExpenseApplications, internalFeeSetupRecords, dormitories, housingRecords, dormitoryUtilities, foreignPayments, postageFeeRecords,
+    dailyExpenseApplications, foreignSubsidyApplications, internalFeeSetupRecords, dormitories, housingRecords, dormitoryUtilities, foreignPayments, postageFeeRecords,
   };
-  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9 || l10 || l11 || l12 || l13 || l14 || l15;
+  const loading = l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9 || l10 || l11 || l12 || l13 || l14 || l15 || l16;
   const years = availableYears(ctx);
 
   // 第一次開這個頁面時自動把「內部人員薪資」「內部人員保費」這兩個常見支出

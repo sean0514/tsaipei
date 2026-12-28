@@ -383,6 +383,43 @@ export function buildDailyExpenseChargeTotals(monthStr, ctx) {
   return totals;
 }
 
+// 國外補助申請「回款對象」選「實習單位」、已核准/已匯款的紀錄，直接算進
+// 客戶請款計算(代墊費用供應商/免稅，跟供應商發票的日常支出申請同一類)，
+// 不經過日常支出申請的核准流程(見 ForeignSubsidyApplicationPage.jsx 的
+// syncForeignSubsidyRefund)——核准/已匯款當下就生效；也避免跟國外付款
+// 紀錄的匯款支出(CompanyProfitLossPage.jsx foreignPaymentExpenseForMonth)
+// 在公司損益上重複計入支出(日常支出申請的「支出」類型無論是否須請款都
+// 會算進公司損益支出，這裡不走那條路就不會重複)。「回款對象」選「學生」
+// 的紀錄跟之前一樣透過日常支出申請(收入)併入學生請款計算，不在這裡處理。
+export function buildForeignSubsidyClientChargeTotals(monthStr, ctx) {
+  const { foreignSubsidyApplications, positions } = ctx;
+  const totals = {};
+  (foreignSubsidyApplications || []).forEach((app) => {
+    if (app.refundTarget !== '實習單位') return;
+    if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return;
+    const date = app.refundDate1 || app.remittanceDate || '';
+    if (date.slice(0, 7) !== monthStr) return;
+    const amount = Number(app.refundAmount) || Number(app.amount) || 0;
+    if (!amount) return;
+    const client = app.internshipCompany || studentProjectClientPair(app.studentId, ctx)?.client || '';
+    if (!client) return;
+    let projectCode = '';
+    if (app.studentId) {
+      const pair = studentProjectClientPair(app.studentId, ctx);
+      if (pair && pair.client === client) projectCode = pair.projectCode;
+    }
+    if (!projectCode) {
+      const p = (positions || []).find((pp) => pp.company === client);
+      projectCode = p?.projectCode || '';
+    }
+    const key = `${projectCode}||${client}`;
+    const entry = (totals[key] ||= { junyuTotal: 0, supplierTotal: 0, items: [] });
+    entry.supplierTotal += amount;
+    entry.items.push({ studentId: app.studentId || '', item: '國外補助款', amount, date, currency: app.currency || '台幣', invoiceType: '', taxable: false });
+  });
+  return totals;
+}
+
 // 固定制的文件費不是按月比例分攤，是依「第一次收費時間／第二次收費時間」
 // 規則各自落在某一個月整筆收取（預設是第一次入境當月、第二次入境當月，
 // 也可以設定成入境滿 3/6/9/12 個月或確認錄取即收取）；這裡把每個學生自己
@@ -489,6 +526,16 @@ export function computeClientBillingForMonth(monthStr, ctx) {
   const dormDayGroups = buildMonthlyProjectClientDormDayTotals(monthStr, ctx);
   const fixedCharges = buildFixedChargeTotals(monthStr, ctx);
   const dailyExpenseCharges = buildDailyExpenseChargeTotals(monthStr, ctx);
+  // 國外補助申請「回款對象=實習單位」的代墊費用直接併入同一筆「代墊費用
+  // (供應商)」裡(跟日常支出申請那邊算的是同一個欄位，只是來源不同)，不
+  // 需要另外開一個欄位。
+  const foreignSubsidyClientCharges = buildForeignSubsidyClientChargeTotals(monthStr, ctx);
+  Object.keys(foreignSubsidyClientCharges).forEach((key) => {
+    const src = foreignSubsidyClientCharges[key];
+    const entry = (dailyExpenseCharges[key] ||= { junyuTotal: 0, supplierTotal: 0, items: [] });
+    entry.supplierTotal += src.supplierTotal;
+    entry.items = entry.items.concat(src.items);
+  });
   const vendorOtherFeeCharges = buildMonthlyProjectClientVendorOtherFeeTotals(monthStr, ctx);
   const vendorUtilityCharges = buildMonthlyProjectClientVendorUtilityTotals(monthStr, ctx);
   // 固定制學生的固定收費、須請款的日常支出申請、廠商代付住宿天數、宿舍
