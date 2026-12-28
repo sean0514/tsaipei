@@ -80,7 +80,8 @@ async function syncForeignSubsidyRefund(app, ctx) {
     studentId: app.studentId || '',
     item: '國外補助款',
     purpose: `${app.purpose || '國外補助款'}（國外補助申請頁面自動建立，${mode === 'company' ? '跟實習單位收回代墊款' : '跟學生收回代墊款'}）`,
-    amount: Number(app.amount) || 0,
+    // 「回款金額」沒填就用補助款本身的「金額」(維持加這個欄位之前的行為)。
+    amount: Number(app.refundAmount) || Number(app.amount) || 0,
     currency: app.currency || '台幣',
     twdAmount: app.currency === '美金' ? (app.twdAmount || '') : '',
     date,
@@ -161,7 +162,7 @@ const CSV_FIELDS = [
   { key: 'school', label: '就讀學校' }, { key: 'internshipCompany', label: '實習單位' },
   { key: 'remittanceDate', label: '匯款日期' }, { key: 'purpose', label: '用途說明' }, { key: 'currency', label: '幣別' }, { key: 'amount', label: '金額' }, { key: 'twdAmount', label: '台幣金額' },
   { key: 'invoiceReceived', label: '是否收到發票' },
-  { key: 'refundTarget', label: '回款對象' }, { key: 'refundDate1', label: '回款時間1' }, { key: 'refundDate2', label: '回款時間2' }, { key: 'refundDate3', label: '回款時間3' },
+  { key: 'refundTarget', label: '回款對象' }, { key: 'refundAmount', label: '回款金額' }, { key: 'refundDate1', label: '回款時間1' }, { key: 'refundDate2', label: '回款時間2' }, { key: 'refundDate3', label: '回款時間3' },
   { key: 'notes', label: '備註' }, { key: 'status', label: '審核狀態' }, { key: 'confirmedClosed', label: '結案' }, { key: 'archived', label: '封存' },
 ];
 
@@ -276,7 +277,7 @@ export default function ForeignSubsidyApplicationPage() {
       <div className="page-header">
         <div>
           <h2>國外補助申請</h2>
-          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，會自動連動建立/更新一筆日常支出申請，併入實習單位(客戶)請款計算或學生請款計算，選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3日期欄位，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，會自動連動建立/更新一筆日常支出申請，併入實習單位(客戶)請款計算或學生請款計算，金額用「回款金額」(沒填就用「金額」)，算進去的月份依「回款時間1」(沒填就用「匯款日期」)決定；選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3日期欄位，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增申請</button>}
@@ -521,6 +522,10 @@ function ForeignSubsidyFormModal({ initial, students, users, positions, matches,
               </select>
             </label>
             <label>
+              回款金額(不填則用上面的「金額」)
+              <input type="number" value={form.refundAmount || ''} onChange={(e) => setForm({ ...form, refundAmount: e.target.value })} />
+            </label>
+            <label>
               回款時間1
               <input type="date" value={form.refundDate1 || ''} onChange={(e) => setForm({ ...form, refundDate1: e.target.value })} />
             </label>
@@ -532,6 +537,13 @@ function ForeignSubsidyFormModal({ initial, students, users, positions, matches,
               回款時間3
               <input type="date" value={form.refundDate3 || ''} onChange={(e) => setForm({ ...form, refundDate3: e.target.value })} />
             </label>
+            {(form.refundTarget === '實習單位' || form.refundTarget === '學生') && (
+              <div className="muted" style={{ gridColumn: 'span 2', fontSize: 13 }}>
+                {(form.refundDate1 || form.remittanceDate)
+                  ? `這筆回款會算進 ${(form.refundDate1 || form.remittanceDate).slice(0, 7)} 月份的${form.refundTarget === '學生' ? '學生' : '實習單位(客戶)'}請款計算（依「回款時間1」決定月份，沒填「回款時間1」則用「匯款日期」）`
+                  : '尚未填「回款時間1」或「匯款日期」，連動後預設算進今天所在的月份'}
+              </div>
+            )}
             <label style={{ gridColumn: 'span 2' }}>
               備註
               <input value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
