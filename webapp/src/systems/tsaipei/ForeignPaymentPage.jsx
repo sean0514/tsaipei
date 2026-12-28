@@ -33,17 +33,43 @@ const FIELDS = [
 
 const CSV_FIELDS = [{ key: 'id', label: 'ID' }, ...FIELDS, { key: 'status', label: '審核狀態' }, { key: 'confirmedClosed', label: '結案' }, { key: 'archived', label: '封存' }];
 
+// 這筆付款是不是「國外補助申請」回款對象選「學生」連動建立的，要跟學生
+// 請款計算對一下目前有沒有真的收回來：
+// - 回款對象不是「學生」(含沒有來源申請、或來源申請回款對象是「實習單位」
+//   /「國外供應商」/清空)：跟學生請款計算無關，顯示「—」。
+// - 回款對象是「學生」但連動的日常支出申請還沒建立(refundApplicationId
+//   還空著，可能剛選好學生、還沒核准/匯款)：顯示「尚未連動」。
+// - 已經連動：用那筆日常支出申請的「日期」決定算進學生請款計算的是哪個
+//   月份，再去查學生那個月的收款狀態(未收款/先繳部分/全額付清)——這是
+//   目前學生請款計算能呈現的最細顆粒度(同一個月全部收入/費用是合併成
+//   一筆算應繳總額，沒有拆到「這筆錢有沒有單獨收到」)，所以「全額付清」
+//   代表那個月(含這筆國外補助款在內)的應繳金額已經全部收齊，不是只有
+//   這一筆的狀態。
+function refundCollectionStatusFor(r, { applications, dailyExpenseApplications, payments }) {
+  const app = (applications || []).find((a) => a.id === r.sourceApplicationId);
+  if (!app || app.refundTarget !== '學生') return '—';
+  const income = (dailyExpenseApplications || []).find((d) => d.id === app.refundApplicationId);
+  if (!income) return '尚未連動';
+  const monthStr = (income.date || '').slice(0, 7);
+  const payment = (payments || []).find((p) => p.studentId === r.studentId && p.month === monthStr);
+  return payment?.status || '未收款';
+}
+
 export default function ForeignPaymentPage() {
   const { system, role, overrides } = useOutletContext();
   const canEditPage = computeCanEdit(system, 'foreignPayment', role, overrides);
   const { rows, loading, add, update, remove } = useCollection('tsaipei_foreignPayments');
   const { rows: students } = useCollection('tsaipei_students');
+  const { rows: applications } = useCollection('tsaipei_foreignSubsidyApplications');
+  const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
+  const { rows: payments } = useCollection('tsaipei_studentBillingPayments');
   const [editing, setEditing] = useState(null);
   const [q, setQ] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const { handleExport, handleImport } = useCsvOverwrite('tsaipei_foreignPayments', CSV_FIELDS, { entityLabel: '國外付款紀錄', requiredKeys: ['company'], canEdit: canEditPage });
 
   const studentName = (id) => { const s = students.find((x) => x.id === id); return s?.chineseName || s?.originalName || ''; };
+  const refundCollectionStatus = (r) => refundCollectionStatusFor(r, { applications, dailyExpenseApplications, payments });
 
   // 剩餘金額：金額扣掉已經收到的國外回款1/2/3，方便一眼看出這筆付款還有多少
   // 沒收回來。
@@ -83,7 +109,7 @@ export default function ForeignPaymentPage() {
       <div className="page-header">
         <div>
           <h2>國外付款紀錄</h2>
-          <div className="page-desc">「國外補助申請」核准後會自動帶入一筆對應紀錄；可以按「封存」歸檔（僅會計/財務人員／系統管理員），封存後從列表隱藏（資料還在，下載完整資料時仍會包含，也可以在下方「顯示已封存」查詢並解除封存）{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">「國外補助申請」核准後會自動帶入一筆對應紀錄；「是否已從學生請款收回」：回款對象不是「學生」顯示「—」；回款對象是「學生」但連動的日常支出申請還沒建立顯示「尚未連動」；已連動則顯示那筆錢算進學生請款計算當月的收款狀態(未收款/先繳部分/全額付清)——目前只能看到整個月的收款狀態，不是這一筆錢單獨的狀態；可以按「封存」歸檔（僅會計/財務人員／系統管理員），封存後從列表隱藏（資料還在，下載完整資料時仍會包含，也可以在下方「顯示已封存」查詢並解除封存）{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增紀錄</button>}
@@ -99,7 +125,7 @@ export default function ForeignPaymentPage() {
         <div className="card">
           <h3 style={{ marginTop: 0 }}>已匯款 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{filtered.length} 筆</span></h3>
           <div className="table-wrap sticky-header"><table>
-            <thead><tr><th>單位名稱</th><th>付款時間</th><th>學生</th><th>金額</th><th>國外回款1</th><th>國外回款2</th><th>國外回款3</th><th>剩餘金額</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
+            <thead><tr><th>單位名稱</th><th>付款時間</th><th>學生</th><th>金額</th><th>國外回款1</th><th>國外回款2</th><th>國外回款3</th><th>剩餘金額</th><th>是否已從學生請款收回</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
             <tbody>
               {filtered.map((r) => (
                 <tr key={r.id}>
@@ -114,6 +140,7 @@ export default function ForeignPaymentPage() {
                   <td>{r.foreignRefund2 ? `${Number(r.foreignRefund2).toLocaleString()}${r.foreignRefund2Date ? `（${r.foreignRefund2Date}）` : ''}` : '—'}</td>
                   <td>{r.foreignRefund3 ? `${Number(r.foreignRefund3).toLocaleString()}${r.foreignRefund3Date ? `（${r.foreignRefund3Date}）` : ''}` : '—'}</td>
                   <td>{r.amount ? remainingAmount(r).toLocaleString() : '—'}</td>
+                  <td>{refundCollectionStatus(r)}</td>
                   <td>{r.notes || '—'}</td>
                   {canEditPage && (
                     <td className="row-actions">
