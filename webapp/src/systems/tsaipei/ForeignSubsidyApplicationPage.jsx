@@ -221,7 +221,7 @@ export default function ForeignSubsidyApplicationPage() {
       <div className="page-header">
         <div>
           <h2>國外補助申請</h2>
-          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，直接算進實習單位(客戶)請款計算或學生請款計算(不經過日常支出申請，核准/已匯款當下就生效)，金額用「回款金額」(沒填就用「金額」)，算進去的月份依「回款時間1」(沒填就用「匯款日期」)決定；選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3「金額」(填了回款時間才會帶金額，金額同樣用「回款金額」，沒填就用「金額」，分好幾期收回、每期金額都一樣時很適合用這個)跟「日期」，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，直接算進實習單位(客戶)請款計算或學生請款計算(不經過日常支出申請，核准/已匯款當下就生效)，金額用「回款金額」(沒填就用「金額」)；「回款時間1/2/3」填了幾個，就在那幾個月份各算一次「回款金額」(分好幾期還的話，每一期都要收，不是只收第一期)，都沒填才用「匯款日期」當唯一一次；選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3「金額」(填了回款時間才會帶金額，金額同樣用「回款金額」，沒填就用「金額」，分好幾期收回、每期金額都一樣時很適合用這個)跟「日期」，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增申請</button>}
@@ -482,13 +482,19 @@ function ForeignSubsidyFormModal({ initial, students, users, positions, matches,
               回款時間3
               <input type="date" value={form.refundDate3 || ''} onChange={(e) => setForm({ ...form, refundDate3: e.target.value })} />
             </label>
-            {(form.refundTarget === '實習單位' || form.refundTarget === '學生') && (
-              <div className="muted" style={{ gridColumn: 'span 2', fontSize: 13 }}>
-                {(form.refundDate1 || form.remittanceDate)
-                  ? `這筆回款會算進 ${(form.refundDate1 || form.remittanceDate).slice(0, 7)} 月份的${form.refundTarget === '學生' ? '學生' : '實習單位(客戶)'}請款計算（依「回款時間1」決定月份，沒填「回款時間1」則用「匯款日期」）`
-                  : '尚未填「回款時間1」或「匯款日期」，連動後預設算進今天所在的月份'}
-              </div>
-            )}
+            {(form.refundTarget === '實習單位' || form.refundTarget === '學生') && (() => {
+              const months = [form.refundDate1, form.refundDate2, form.refundDate3].filter(Boolean).map((d) => d.slice(0, 7));
+              const target = form.refundTarget === '學生' ? '學生' : '實習單位(客戶)';
+              return (
+                <div className="muted" style={{ gridColumn: 'span 2', fontSize: 13 }}>
+                  {months.length
+                    ? `這筆回款會算進 ${months.join('、')} 這${months.length > 1 ? `${months.length}個` : ''}月份的${target}請款計算，每個月份都各算一次「回款金額」`
+                    : (form.remittanceDate
+                      ? `尚未填「回款時間1/2/3」，連動後算進匯款日期所在的 ${form.remittanceDate.slice(0, 7)} 月份`
+                      : '尚未填「回款時間1/2/3」或「匯款日期」，連動後預設算進今天所在的月份')}
+                </div>
+              );
+            })()}
             <label style={{ gridColumn: 'span 2' }}>
               備註
               <input value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

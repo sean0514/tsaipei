@@ -391,16 +391,31 @@ export function buildDailyExpenseChargeTotals(monthStr, ctx) {
 // 在公司損益上重複計入支出(日常支出申請的「支出」類型無論是否須請款都
 // 會算進公司損益支出，這裡不走那條路就不會重複)。「回款對象」選「學生」
 // 的紀錄跟之前一樣透過日常支出申請(收入)併入學生請款計算，不在這裡處理。
+// 回款時間1/2/3是分期收回的日期(例如分三個月還，每期各一個日期)，不是
+// 同一筆錢的三個候選日期——每個有填的日期都各自代表一期，每期都要用同一
+// 個「回款金額」各收一次，不能只看回款時間1那一期，不然分三個月還只會
+// 收到其中一個月、其他兩個月平白漏收。只有完全沒填回款時間1/2/3時才退回
+// 用「匯款日期」當唯一的一期(維持加這幾個欄位之前的單期行為)。算某個
+// 月份要收多少，就看這個月裡有幾個分期日期命中(正常情況下同一筆申請不會
+// 同一個月出現兩個分期日期，但多算幾次也不會算錯，只是理論上的保險)。
+export function foreignSubsidyRefundAmountForMonth(app, monthStr) {
+  const installmentDates = [app.refundDate1, app.refundDate2, app.refundDate3].filter(Boolean);
+  const dates = installmentDates.length ? installmentDates : [app.remittanceDate].filter(Boolean);
+  const hits = dates.filter((d) => (d || '').slice(0, 7) === monthStr).length;
+  if (!hits) return 0;
+  const perInstallment = Number(app.refundAmount) || Number(app.amount) || 0;
+  return perInstallment * hits;
+}
+
 export function buildForeignSubsidyClientChargeTotals(monthStr, ctx) {
   const { foreignSubsidyApplications, positions } = ctx;
   const totals = {};
   (foreignSubsidyApplications || []).forEach((app) => {
     if (app.refundTarget !== '實習單位') return;
     if (!DAILY_EXPENSE_BILLABLE_STATUSES.includes(app.status)) return;
-    const date = app.refundDate1 || app.remittanceDate || '';
-    if (date.slice(0, 7) !== monthStr) return;
-    const amount = Number(app.refundAmount) || Number(app.amount) || 0;
+    const amount = foreignSubsidyRefundAmountForMonth(app, monthStr);
     if (!amount) return;
+    const date = [app.refundDate1, app.refundDate2, app.refundDate3].find((d) => d && d.slice(0, 7) === monthStr) || app.remittanceDate || '';
     const client = app.internshipCompany || studentProjectClientPair(app.studentId, ctx)?.client || '';
     if (!client) return;
     let projectCode = '';
