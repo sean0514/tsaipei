@@ -127,12 +127,18 @@ async function syncApprovedPayment(app) {
     paymentDate: app.remittanceDate || '',
     notes: app.purpose || '',
     // 回款對象選「實習單位」或「學生」才代表這筆補助款真的需要收回來，這
-    // 裡填的回款時間1/2/3才帶到國外付款紀錄對應的國外回款1/2/3日期欄位，
-    // 不用使用者兩邊各填一次；回款對象選「國外供應商」或清空就不帶(不覆蓋
-    // 使用者在國外付款紀錄那邊可能已經手動填的日期/金額)。
+    // 裡填的回款時間1/2/3、回款金額才帶到國外付款紀錄對應的國外回款1/2/3
+    // 金額+日期欄位，不用使用者兩邊各填一次；常見用法是分好幾期收回(例如
+    // 分三個月還)，每一期金額都一樣，所以回款時間1/2/3各自有填日期的那幾
+    // 期，金額都直接用同一個「回款金額」(沒填則用「金額」)。回款對象選
+    // 「國外供應商」或清空就不帶(維持舊資料原本的行為，金額/日期留給使用者
+    // 自己在國外付款紀錄那邊手動填寫實際收到供應商退回的錢)。
     ...((app.refundTarget === '實習單位' || app.refundTarget === '學生') ? {
+      foreignRefund1: app.refundDate1 ? (Number(app.refundAmount) || Number(app.amount) || '') : '',
       foreignRefund1Date: app.refundDate1 || '',
+      foreignRefund2: app.refundDate2 ? (Number(app.refundAmount) || Number(app.amount) || '') : '',
       foreignRefund2Date: app.refundDate2 || '',
+      foreignRefund3: app.refundDate3 ? (Number(app.refundAmount) || Number(app.amount) || '') : '',
       foreignRefund3Date: app.refundDate3 || '',
     } : {}),
   };
@@ -277,7 +283,7 @@ export default function ForeignSubsidyApplicationPage() {
       <div className="page-header">
         <div>
           <h2>國外補助申請</h2>
-          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，會自動連動建立/更新一筆日常支出申請，併入實習單位(客戶)請款計算或學生請款計算，金額用「回款金額」(沒填就用「金額」)，算進去的月份依「回款時間1」(沒填就用「匯款日期」)決定；選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3日期欄位，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
+          <div className="page-desc">依待審核／已核准／已匯款／退回分類；「是否收到發票」要先勾選(是/否/無發票)才能核准；「回款對象」選「實習單位」或「學生」、狀態已核准/已匯款時，會自動連動建立/更新一筆日常支出申請，併入實習單位(客戶)請款計算或學生請款計算，金額用「回款金額」(沒填就用「金額」)，算進去的月份依「回款時間1」(沒填就用「匯款日期」)決定；選「國外供應商」或清空就不列入任何請款(維持舊資料原本的行為)；「回款時間1/2/3」同時會自動帶入「國外付款紀錄」對應的國外回款1/2/3「金額」(填了回款時間才會帶金額，金額同樣用「回款金額」，沒填就用「金額」，分好幾期收回、每期金額都一樣時很適合用這個)跟「日期」，不用兩邊分別填；已核准的申請可以按「結案」歸檔，已匯款的申請可以按「封存」歸檔（僅財務人員／系統管理員），結案或封存後從列表隱藏（資料還在，下載完整資料時仍會包含）{!canEditPage && '（唯讀）'}</div>
         </div>
         <div className="row-actions">
           {canEditPage && <button className="primary" onClick={() => setEditing({})}>+ 新增申請</button>}
@@ -298,7 +304,7 @@ export default function ForeignSubsidyApplicationPage() {
             <div className="card" key={status}>
               <h3 style={{ marginTop: 0 }}>{status}（{groups[status].length}）</h3>
               <div className="table-wrap sticky-header"><table>
-                <thead><tr><th>申請人</th><th>學生來源</th><th>學生</th><th>就讀學校</th><th>實習單位</th><th>匯款日期</th><th>用途說明</th><th>金額</th><th>是否收到發票</th><th>回款對象</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
+                <thead><tr><th>申請人</th><th>學生來源</th><th>學生</th><th>就讀學校</th><th>實習單位</th><th>匯款日期</th><th>用途說明</th><th>金額</th><th>是否收到發票</th><th>回款對象</th><th>回款金額</th><th>備註</th>{canEditPage && <th></th>}</tr></thead>
                 <tbody>
                   {groups[status].map((r) => (
                     <tr key={r.id}>
@@ -322,6 +328,7 @@ export default function ForeignSubsidyApplicationPage() {
                         ) : (r.invoiceReceived || '—')}
                       </td>
                       <td>{r.refundTarget || '—'}</td>
+                      <td>{(r.refundTarget === '實習單位' || r.refundTarget === '學生') ? Number(r.refundAmount || r.amount || 0).toLocaleString() : '—'}</td>
                       <td>{r.notes || '—'}</td>
                       {canEditPage && (
                         <td className="row-actions">
@@ -358,7 +365,7 @@ export default function ForeignSubsidyApplicationPage() {
                       )}
                     </tr>
                   ))}
-                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 12 : 11} className="muted">沒有資料</td></tr>}
+                  {groups[status].length === 0 && <tr><td colSpan={canEditPage ? 13 : 12} className="muted">沒有資料</td></tr>}
                 </tbody>
               </table></div>
             </div>
