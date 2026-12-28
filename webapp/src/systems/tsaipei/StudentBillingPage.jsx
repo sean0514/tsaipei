@@ -533,11 +533,16 @@ export default function StudentBillingPage() {
     // 不是取代)——這筆固定加收也依「當月實際住的天數 ÷ 當月天數」比例收取
     // (住幾天收幾天的比例，不是不論住幾天都收全額)；宿舍管理標「廠商
     // 宿舍」的宿舍不額外加收這兩筆，水電瓦斯其他費用仍照常分攤。
-    const isVendorDorm = !!dormitories.find((d) => d.name === h.type)?.isVendorDorm;
+    const dorm = dormitories.find((d) => d.name === h.type);
+    const isVendorDorm = !!dorm?.isVendorDorm;
     const electricityFlatFeeTotal = isVendorDorm ? 0 : ELECTRICITY_FLAT_FEE_PER_HEAD + (isNantouZhushanDorm(h.type) ? NANTOU_ZHUSHAN_ELECTRICITY_SURCHARGE_PER_HEAD : 0);
     const electricityFlatFee = electricityFlatFeeTotal ? Math.round((electricityFlatFeeTotal / range.daysInMonth) * days) : 0;
     const electricityFee = perDayShare(u?.electricityFee) + electricityFlatFee;
     const gasFee = perDayShare(u?.gasFee);
+    // 每月清潔費：宿舍管理「編輯宿舍」填的固定金額，是整間宿舍共用的費用，
+    // 跟水電瓦斯費同一套規則，依「當月實際住的天數」比例分攤，不是依人頭
+    // 平分；沒有住戶的月份(residentDaysTotal為0)不會分攤到任何人。
+    const cleaningFee = perDayShare(dorm?.monthlyCleaningFee);
     const otherFees = perHead(otherFeesTotal) + studentIncomeTotal(h.studentId, monthStr);
     const healthCheckFee = healthCheckFeeFor(h.studentId, monthStr, range);
     // 電動車月租金：住宿紀錄勾選「是否借用電動車」才收，依「開始租借日~
@@ -548,8 +553,8 @@ export default function StudentBillingPage() {
     const evEnd = h.electricVehicleEndDate || h.checkOut;
     const evDays = h.hasElectricVehicle ? dateOverlapDays(range.start, range.end, evStart, evEnd) : 0;
     const evFee = evDays > 0 ? Math.round((Number(h.electricVehicleMonthlyFee) || 0) / range.daysInMonth * evDays) : 0;
-    const total = selfPayDormFee + waterFee + electricityFee + gasFee + otherFees + healthCheckFee + evFee;
-    const live = { days, selfPayDormFee, waterFee, electricityFee, gasFee, otherFees, healthCheckFee, evFee, total };
+    const total = selfPayDormFee + waterFee + electricityFee + gasFee + cleaningFee + otherFees + healthCheckFee + evFee;
+    const live = { days, selfPayDormFee, waterFee, electricityFee, gasFee, cleaningFee, otherFees, healthCheckFee, evFee, total };
     const lock = lockFor(h.id, monthStr);
     if (!lock) return { ...live, locked: false };
     return { ...live, ...parseJson(lock.billingRow, {}), locked: true, lockId: lock.id };
@@ -557,11 +562,11 @@ export default function StudentBillingPage() {
 
   async function handleConfirmBillingLock(h) {
     const live = billingFor(h, month, range);
-    const { days, selfPayDormFee, waterFee, electricityFee, gasFee, otherFees, healthCheckFee, evFee, total } = live;
+    const { days, selfPayDormFee, waterFee, electricityFee, gasFee, cleaningFee, otherFees, healthCheckFee, evFee, total } = live;
     try {
       await addBillingLock({
         month, housingRecordId: h.id, studentId: h.studentId,
-        billingRow: JSON.stringify({ days, selfPayDormFee, waterFee, electricityFee, gasFee, otherFees, healthCheckFee, evFee, total }),
+        billingRow: JSON.stringify({ days, selfPayDormFee, waterFee, electricityFee, gasFee, cleaningFee, otherFees, healthCheckFee, evFee, total }),
         lockedAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -694,6 +699,7 @@ export default function StudentBillingPage() {
         waterFee: b.waterFee,
         electricityFee: b.electricityFee,
         gasFee: b.gasFee,
+        cleaningFee: b.cleaningFee,
         otherFees: b.otherFees,
         healthCheckFee: b.healthCheckFee,
         evFee: b.evFee,
@@ -714,7 +720,7 @@ export default function StudentBillingPage() {
     exportEntityCSV(rows, [
       { key: 'dorm', label: '宿舍名稱' }, { key: 'studentName', label: '學生' }, { key: 'payer', label: '付款方式' }, { key: 'days', label: '當月天數' },
       { key: 'selfPayDormFee', label: '自付宿舍費' }, { key: 'waterFee', label: '水費' }, { key: 'electricityFee', label: '電費' },
-      { key: 'gasFee', label: '瓦斯費' }, { key: 'otherFees', label: '其他費用' }, { key: 'healthCheckFee', label: '體檢費' }, { key: 'evFee', label: '電動車月租金' }, { key: 'total', label: '本月合計' },
+      { key: 'gasFee', label: '瓦斯費' }, { key: 'cleaningFee', label: '清潔費' }, { key: 'otherFees', label: '其他費用' }, { key: 'healthCheckFee', label: '體檢費' }, { key: 'evFee', label: '電動車月租金' }, { key: 'total', label: '本月合計' },
       { key: 'previousOwed', label: '上月欠費' }, { key: 'grandTotalWithPrevious', label: '應繳總額(本月合計+上月欠費)' },
       { key: 'status', label: '收款狀態' }, { key: 'partialDetail', label: '先繳部分明細' },
       { key: 'fullPaidDate', label: '全額付清日期' }, { key: 'fullPaidReviewedBy', label: '全額付清審核人' },
@@ -789,6 +795,7 @@ export default function StudentBillingPage() {
             { key: 'waterFee', label: '水費', amount: b.waterFee },
             { key: 'electricityFee', label: '電費', amount: b.electricityFee },
             { key: 'gasFee', label: '瓦斯費', amount: b.gasFee },
+            { key: 'cleaningFee', label: '清潔費', amount: b.cleaningFee },
             { key: 'otherFees', label: '其他費用', amount: b.otherFees },
             { key: 'healthCheckFee', label: '體檢費', amount: b.healthCheckFee },
             { key: 'evFee', label: '電動車月租金', amount: b.evFee },
@@ -958,7 +965,7 @@ export default function StudentBillingPage() {
           <h2>學生請款計算</h2>
           <div className="page-desc">
             {view === 'monthly'
-              ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載全年報表(1-12月)」一位學生一列，顯示目前月份所在那個年度1~12月各自的「應繳金額(實繳金額)」，最後「差額總額」是這12個月各自差額加起來（不是累計到年底的總帳餘額）；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
+              ? '只要當月有住宿舍（廠商代付、學生自付）都列入；自付宿舍費只有學生自付才試算；水電瓦斯費取自宿舍管理當月填寫的紀錄，依該宿舍當月每個住戶實際住的天數比例分攤(不是單純依人頭平分)（電費在分攤金額之上每人每月固定再加200元；南投竹山宿舍的學生電費再額外加收500元；這筆固定加收也依住宿天數比例收取；宿舍管理標「廠商宿舍」的宿舍不加收這兩筆)；清潔費=宿舍管理「編輯宿舍」填的每月清潔費固定金額，跟水電瓦斯費同一套規則，依該宿舍當月每個住戶實際住的天數比例分攤；其他費用=宿舍管理分攤的其他費用+該學生名下日常支出申請(收入、已核准/已匯款、當月)金額；體檢費=實習單位是和德昌的學生，在第一次入境期間每個月固定收150元（不照天數比例）；電動車月租金=住宿紀錄勾選「是否借用電動車」的學生，依開始租借日~結束租借日跟當月重疊的天數比例收取（起租/還車當月只算部分月份，沒填這兩個日期的話退回用入住日/退宿日當租借區間）；收款狀態分「未收款」「先繳部分(可分好幾筆填金額+日期，每一筆金額各自可以按主管審核)」「全額付清(填日期，同樣可以按審核)」三種；剩餘餘額會自動把前面月份結餘的溢繳額度/累積欠款都算進去——多繳的錢自動抵次月的應繳金額，欠款也會一路累積到補繳為止；下載此月份報表會多一欄「上月欠費」(上個月的剩餘餘額)跟「應繳總額」(本月合計+上月欠費)；「下載全年報表(1-12月)」一位學生一列，顯示目前月份所在那個年度1~12月各自的「應繳金額(實繳金額)」，最後「差額總額」是這12個月各自差額加起來（不是累計到年底的總帳餘額）；「下載學生請款單(Word)」會依這個月篩選出來的住宿紀錄，一位學生產生一份請款單，打包成一個 .zip 一次下載；請款單除了中文，學生國籍是越南/印尼/菲律賓的話會自動加印該國語言對照'
               : view === 'unpaid'
               ? '依選定年度逐月顯示「這個月自己」的狀況(不累加前面月份留下來的欠款/溢繳，每個月只看那個月自己的應繳金額扣掉那個月自己收到的錢)：還欠就顯示正數，那個月自己收到的錢比應繳金額還多就顯示成負數(綠字，代表那個月自己產生溢繳)；那個月剛好打平(不欠也沒溢繳)才會從該月欄位消失(但只要當年度任何一個月有欠款或溢繳，這個學生還是會列在總表上)；依宿舍分類顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍，一位學生只會歸在一個宿舍底下)；「總計」才是依學生收款總帳累計到當年度最後一個有資料的月份為止、真正還欠/溢繳多少(=年底結餘，已經把每個月的欠款/溢繳沖抵過)，不是把12個月的數字加起來；總計結清後如果還有多收的錢，一樣顯示成負數(綠字)，代表這個學生目前整體是溢繳狀態、可以抵次月應繳金額；核准人=這個學生有未繳月份裡標記過收款狀態的人'
               : '記錄每一筆實際收到的錢(現金/轉帳)；下拉選單先選廠商、再從該廠商底下的學生選學生(廠商只是篩選用，不會另外存檔，一律依選到的學生即時帶出目前的實習單位)；依宿舍分組排序顯示(取學生現在還住著的那間宿舍，已退宿的話取最近一次入住的宿舍)；核准流程比照日常支出申請模式，會計/財務/系統管理員各自獨立按確認(系統管理員可以代任何層級確認)；收款日期選定後會自動帶入所在的收款月份(月份也可以手動改成不同的值)；輸入的收款金額會自動同步寫進「分月明細」當月的收款紀錄(先繳部分)裡，不用兩邊分別填；已經標記「全額付清」的月份不會被這裡的金額自動覆蓋'}
@@ -987,7 +994,7 @@ export default function StudentBillingPage() {
                   <div className="card" key={key}>
                     <h3 style={{ marginTop: 0 }}>{key} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{groups[key].length} 位學生</span></h3>
                     <div className="table-wrap sticky-header"><table>
-                      <thead><tr><th>學生</th><th>付款方式</th><th>當月天數</th><th>自付宿舍費</th><th>水費</th><th>電費</th><th>瓦斯費</th><th>其他費用</th><th>體檢費</th><th>電動車月租金</th><th>合計</th><th>狀態</th><th>收款狀態</th><th>金額/日期明細</th><th>剩餘餘額</th><th>確認繳款人</th>{canEditPage && <th></th>}</tr></thead>
+                      <thead><tr><th>學生</th><th>付款方式</th><th>當月天數</th><th>自付宿舍費</th><th>水費</th><th>電費</th><th>瓦斯費</th><th>清潔費</th><th>其他費用</th><th>體檢費</th><th>電動車月租金</th><th>合計</th><th>狀態</th><th>收款狀態</th><th>金額/日期明細</th><th>剩餘餘額</th><th>確認繳款人</th>{canEditPage && <th></th>}</tr></thead>
                       <tbody>
                         {groups[key].map((h) => {
                           const b = billingFor(h, month, range);
@@ -1003,6 +1010,7 @@ export default function StudentBillingPage() {
                               <td>{b.waterFee.toLocaleString()}</td>
                               <td>{b.electricityFee.toLocaleString()}</td>
                               <td>{b.gasFee.toLocaleString()}</td>
+                              <td>{b.cleaningFee.toLocaleString()}</td>
                               <td>{b.otherFees.toLocaleString()}</td>
                               <td>{b.healthCheckFee.toLocaleString()}</td>
                               <td>{b.evFee.toLocaleString()}</td>

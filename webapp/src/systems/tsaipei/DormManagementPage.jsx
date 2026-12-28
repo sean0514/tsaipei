@@ -22,6 +22,7 @@ const FIELDS = [
   { key: 'depositRefundDate', label: '退還押金日期', type: 'date' },
   { key: 'agentFee', label: '房仲費金額', type: 'number' },
   { key: 'rent', label: '租金金額', type: 'number' },
+  { key: 'monthlyCleaningFee', label: '每月清潔費', type: 'number' },
   { key: 'capacity', label: '可住人數', type: 'number' },
   { key: 'gasCylinderDeposit', label: '瓦斯空桶押金', type: 'number' },
   { key: 'gasCylinderDepositRefundAmount', label: '退還瓦斯空桶押金金額', type: 'number' },
