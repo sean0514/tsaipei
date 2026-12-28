@@ -34,6 +34,7 @@ export default function ClientBillingPage() {
   const { rows: inTaiwanVisaRecords } = useCollection('tsaipei_inTaiwanVisa');
   const { rows: clientFeeSetupRecords } = useCollection('tsaipei_clientFeeSetup');
   const { rows: dailyExpenseApplications } = useCollection('tsaipei_dailyExpenseApplications');
+  const { rows: foreignSubsidyApplications } = useCollection('tsaipei_foreignSubsidyApplications');
   const { rows: housingRecords } = useCollection('tsaipei_housingRecords');
   const { rows: dormitories } = useCollection('tsaipei_dormitories');
   const { rows: dormitoryUtilities } = useCollection('tsaipei_dormitoryUtilities');
@@ -45,7 +46,7 @@ export default function ClientBillingPage() {
 
   const ctx = {
     students, matches, positions, admittedList, inTaiwanVisaRecords, clientFeeSetupRecords,
-    dailyExpenseApplications, housingRecords, dormitories, dormitoryUtilities,
+    dailyExpenseApplications, foreignSubsidyApplications, housingRecords, dormitories, dormitoryUtilities,
   };
   const liveRows = computeClientBillingForMonth(month, ctx);
 
